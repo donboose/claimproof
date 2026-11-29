@@ -2,7 +2,14 @@
 
 ## Milestones
 - [x] 1. Skeleton (compose + FastAPI + React on :3000, `/api/system/status`)
+- [x] 2. Data model, mock insurer formats (Suraksha / Acme), state machine + audit, validation engine, seed data, tests
 
 ## Decisions
 - Compose reads optional keys via `environment: KEY: ${KEY:-}` (works on any Compose v2, starts with no `.env`).
 - No live API keys during the build: Sarvam / LLM paths are tested with mocked HTTP only.
+- Patient demographics come from a mock **admission register** (stands in for the hospital HIS), recorded with source `document` ("Admission register (mock HIS)").
+- Suraksha (the demo insurer) does NOT need past history / ICD-10; Acme TPA does. The "pre-existing disease" TPA query therefore triggers a doctor follow-up in the demo.
+- "Load sample documents" attaches clinical note + USG + policy card. The CBC report is held back on purpose (the note says the sample was sent) so the missing-document check has real work; it can be attached with one click or "marked attached".
+- Readiness = all mandatory fields filled + every in-format clinical field with a value is doctor-confirmed + no disputed field + all mandatory documents attached.
+- Any field change after package generation / approval invalidates them (audit entries `package_outdated` / `approval_invalidated`).
+- Extra non-canonical clinical field `lab_findings` (CBC values) exists for TPA CBC queries; it is not part of either form so it never blocks readiness.

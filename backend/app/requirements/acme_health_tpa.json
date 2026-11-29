@@ -1,0 +1,222 @@
+{
+  "id": "acme_health_tpa",
+  "name": "Acme Health TPA (mock)",
+  "kind": "tpa",
+  "aliases": [
+    "acme",
+    "acme health",
+    "acme tpa",
+    "acme health tpa"
+  ],
+  "policy_prefixes": [
+    "ACM",
+    "ACME"
+  ],
+  "form_title": "Cashless Authorisation Request — Planned / Emergency Hospitalisation",
+  "disclaimer": "Mock TPA format (demo). Not affiliated with any real TPA.",
+  "required_fields": [
+    {
+      "key": "patient_name",
+      "label": "Insured patient name",
+      "section": "Patient & policy",
+      "mandatory": true
+    },
+    {
+      "key": "age",
+      "label": "Age",
+      "section": "Patient & policy",
+      "mandatory": true
+    },
+    {
+      "key": "gender",
+      "label": "Sex",
+      "section": "Patient & policy",
+      "mandatory": true
+    },
+    {
+      "key": "bed_number",
+      "label": "Bed no.",
+      "section": "Patient & policy",
+      "mandatory": false
+    },
+    {
+      "key": "policy_number",
+      "label": "TPA card / policy no.",
+      "section": "Patient & policy",
+      "mandatory": true
+    },
+    {
+      "key": "insurer_name",
+      "label": "Insurer",
+      "section": "Patient & policy",
+      "mandatory": true
+    },
+    {
+      "key": "admission_date",
+      "label": "Date of admission",
+      "section": "Patient & policy",
+      "mandatory": true
+    },
+    {
+      "key": "treating_doctor",
+      "label": "Treating doctor (name & qualification)",
+      "section": "Treating doctor",
+      "mandatory": true
+    },
+    {
+      "key": "presenting_symptoms",
+      "label": "Chief complaints",
+      "section": "Clinical details",
+      "mandatory": true
+    },
+    {
+      "key": "symptom_duration",
+      "label": "Duration of complaints",
+      "section": "Clinical details",
+      "mandatory": true
+    },
+    {
+      "key": "clinical_findings",
+      "label": "General & systemic examination",
+      "section": "Clinical details",
+      "mandatory": true
+    },
+    {
+      "key": "past_history",
+      "label": "Past history / pre-existing disease (with duration)",
+      "section": "Clinical details",
+      "mandatory": true
+    },
+    {
+      "key": "provisional_diagnosis",
+      "label": "Provisional diagnosis",
+      "section": "Clinical details",
+      "mandatory": true
+    },
+    {
+      "key": "icd10_code",
+      "label": "ICD-10 code",
+      "section": "Clinical details",
+      "mandatory": true
+    },
+    {
+      "key": "investigations_done",
+      "label": "Investigations",
+      "section": "Clinical details",
+      "mandatory": true
+    },
+    {
+      "key": "investigation_findings",
+      "label": "Investigation results",
+      "section": "Clinical details",
+      "mandatory": true
+    },
+    {
+      "key": "proposed_treatment",
+      "label": "Proposed treatment (medical / surgical)",
+      "section": "Proposed treatment",
+      "mandatory": true
+    },
+    {
+      "key": "procedure_name",
+      "label": "Surgery name",
+      "section": "Proposed treatment",
+      "mandatory": true
+    },
+    {
+      "key": "medical_justification",
+      "label": "Justification for admission & surgery",
+      "section": "Proposed treatment",
+      "mandatory": true
+    },
+    {
+      "key": "expected_length_of_stay_days",
+      "label": "Expected days in hospital",
+      "section": "Stay & cost estimate",
+      "mandatory": true
+    },
+    {
+      "key": "room_category",
+      "label": "Room category",
+      "section": "Stay & cost estimate",
+      "mandatory": true
+    },
+    {
+      "key": "estimated_cost_total",
+      "label": "Estimated total cost",
+      "section": "Stay & cost estimate",
+      "mandatory": true
+    },
+    {
+      "key": "estimated_cost_breakdown",
+      "label": "Estimated cost break-up",
+      "section": "Stay & cost estimate",
+      "mandatory": true
+    }
+  ],
+  "required_documents": [
+    {
+      "id": "clinical_notes",
+      "label": "Admission / clinical notes",
+      "doc_types": [
+        "clinical_note"
+      ],
+      "keywords": [],
+      "mandatory": true
+    },
+    {
+      "id": "usg_report",
+      "label": "Ultrasound report",
+      "doc_types": [
+        "investigation_report"
+      ],
+      "keywords": [
+        "ultrasound",
+        "usg",
+        "sonography"
+      ],
+      "mandatory": true,
+      "applies_when_diagnosis": [
+        "append",
+        "cholecyst",
+        "hernia",
+        "abdom",
+        "colic",
+        "calcul",
+        "pancrea"
+      ]
+    },
+    {
+      "id": "cbc_report",
+      "label": "CBC report",
+      "doc_types": [
+        "investigation_report"
+      ],
+      "keywords": [
+        "cbc",
+        "complete blood count",
+        "haemogram",
+        "hemogram"
+      ],
+      "mandatory": true
+    },
+    {
+      "id": "policy_card",
+      "label": "TPA / policy card copy",
+      "doc_types": [
+        "policy_card"
+      ],
+      "keywords": [],
+      "mandatory": true
+    },
+    {
+      "id": "id_proof",
+      "label": "Government photo ID proof",
+      "doc_types": [
+        "id_proof"
+      ],
+      "keywords": [],
+      "mandatory": true
+    }
+  ]
+}

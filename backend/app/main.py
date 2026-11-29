@@ -9,9 +9,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import db, models  # noqa: F401 - models registers tables
 from .api import system
 from .config import get_settings
+from .seed.demo import seed_all
 
 log = logging.getLogger("claimproof")
 
@@ -20,6 +21,9 @@ log = logging.getLogger("claimproof")
 async def lifespan(_: FastAPI):
     db.wait_for_db()
     db.Base.metadata.create_all(db.engine)
+    with db.SessionLocal() as session:
+        if seed_all(session):
+            log.info("Seeded synthetic demo data")
     yield
 
 

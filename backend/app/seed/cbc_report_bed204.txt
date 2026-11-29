@@ -1,0 +1,10 @@
+SHANTI SURGICAL & MULTISPECIALITY HOSPITAL - PATHOLOGY LAB  (fictional - demo data)
+COMPLETE BLOOD COUNT (CBC) REPORT                   Date: {{ADMISSION_DATE}}
+Patient: Ramesh Kumar   Age/Sex: 34/M   Bed: 204   Ref: Dr. Anil Mehta
+
+Haemoglobin: 13.8 g/dL (13.0-17.0)
+Total WBC count: 14,800 /cumm (H) (4,000-11,000)
+Neutrophils: 82 % (H) (40-75)
+Platelet count: 2.6 lakh /cumm (1.5-4.1)
+
+Verified by: Dr. R. Joshi, MD (Pathology)

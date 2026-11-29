@@ -1,0 +1,13 @@
+SHANTI SURGICAL & MULTISPECIALITY HOSPITAL, PUNE  (fictional - demo data)
+IPD CLINICAL NOTE                                   Date: {{ADMISSION_DATE}}
+Bed: 204   Ward: Surgical-2   IP No: SSH/IP/2026/1187
+Pt: Ramesh Kumar   34/M
+Treating: Dr. Anil Mehta, MS (Gen Surgery)
+
+c/o pain abdomen, periumbilical -> RIF, nausea, 1 episode vomiting
+O/E: conscious, oriented. Temp 100.2F, PR 96/min, BP 124/80 mmHg. P/A soft, tenderness RIF.
+Imp: ? Acute appendicitis
+Adv: USG abdomen, CBC (sample sent)
+Plan: Lap appendicectomy under GA. NBM, IV fluids, IV antibiotics.
+
+Sd/- Dr. A. Mehta

@@ -1,0 +1,9 @@
+SHANTI SURGICAL & MULTISPECIALITY HOSPITAL - DEPARTMENT OF RADIOLOGY  (fictional - demo data)
+ULTRASOUND ABDOMEN & PELVIS REPORT                  Date: {{ADMISSION_DATE}}
+Patient: Ramesh Kumar   Age/Sex: 34/M   Bed: 204   Ref: Dr. Anil Mehta
+
+Liver, gall bladder, pancreas, spleen and both kidneys appear normal.
+Findings: Non-compressible, blind-ending tubular structure in RIF, diameter 9 mm, periappendiceal fat stranding. No free fluid.
+Impression: Features suggestive of acute appendicitis.
+
+Dr. S. Kulkarni, MD (Radiodiagnosis)

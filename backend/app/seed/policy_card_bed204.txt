@@ -1,0 +1,6 @@
+SURAKSHA INSURANCE (MOCK) - HEALTH E-CARD          (fictional - demo data)
+Member name: Ramesh Kumar
+Policy number: SUR-HLT-2026-004512
+Member ID: SUR-M-77120-01
+Plan: Family Floater Silver   Valid till: 31/03/2027
+Cashless helpline: 1800-000-0000 (demo)

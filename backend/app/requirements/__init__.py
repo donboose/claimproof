@@ -51,6 +51,12 @@ FIELD_CATALOG: dict[str, FieldDef] = {
     ]
 }
 
+def spoken_label(key: str) -> str:
+    """Plain-language field name for speech (form labels stay on the form and in the field table)."""
+    fdef = FIELD_CATALOG.get(key)
+    return fdef.label.lower() if fdef else key.replace("_", " ")
+
+
 CATEGORY_ORDER = ["patient", "clinical", "admin"]
 CATEGORY_LABELS = {"patient": "Patient & policy", "clinical": "Clinical", "admin": "Stay & cost"}
 

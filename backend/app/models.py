@@ -113,6 +113,7 @@ class DoctorQuestion(Base):
     answer_transcript: Mapped[str | None] = mapped_column(Text)
     answer_turn_id: Mapped[int | None] = mapped_column(Integer)
     proposed_values: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    proposed_snippets: Mapped[dict[str, dict]] = mapped_column(JSON, default=dict)
     readback_text: Mapped[str | None] = mapped_column(Text)
     tpa_query_id: Mapped[int | None] = mapped_column(Integer)
     asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

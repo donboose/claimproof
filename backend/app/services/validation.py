@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 
 from ..models import Case, CaseField, Document
-from ..requirements import InsurerFormat, RequiredDocument, get_format
+from ..requirements import InsurerFormat, RequiredDocument, get_format, spoken_label
 
 
 @dataclass
@@ -98,11 +98,7 @@ def check_readiness(case: Case) -> Readiness:
 
 
 def _labels(case: Case, keys: list[str]) -> list[str]:
-    out = []
-    for k in keys:
-        f = case.field(k)
-        out.append((f.label if f else k).lower())
-    return out
+    return [spoken_label(k) for k in keys]
 
 
 def _join(items: list[str], conj: str = "and") -> str:

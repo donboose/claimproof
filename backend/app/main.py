@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db, models  # noqa: F401 - models registers tables
-from .api import system
+from .api import agent, cases, doctor, documents, events, system, tpa
 from .config import get_settings
 from .seed.demo import seed_all
 
@@ -28,7 +28,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="ClaimProof", version="0.1.0", lifespan=lifespan)
-app.include_router(system.router)
+for _router in (system.router, cases.router, agent.router, documents.router, doctor.router, tpa.router, events.router):
+    app.include_router(_router)
 
 
 @app.exception_handler(Exception)

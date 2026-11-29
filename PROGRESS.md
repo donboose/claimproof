@@ -3,6 +3,7 @@
 ## Milestones
 - [x] 1. Skeleton (compose + FastAPI + React on :3000, `/api/system/status`)
 - [x] 2. Data model, mock insurer formats (Suraksha / Acme), state machine + audit, validation engine, seed data, tests
+- [x] 3. Rule-based agent + controlled tools + `POST /api/agent/message`. Backend for docs/doctor/PDF/TPA (milestones 5–8) landed here too because the agent tools need them; the full demo flow 1–11 passes as an API test.
 
 ## Decisions
 - Compose reads optional keys via `environment: KEY: ${KEY:-}` (works on any Compose v2, starts with no `.env`).
@@ -13,3 +14,7 @@
 - Readiness = all mandatory fields filled + every in-format clinical field with a value is doctor-confirmed + no disputed field + all mandatory documents attached.
 - Any field change after package generation / approval invalidates them (audit entries `package_outdated` / `approval_invalidated`).
 - Extra non-canonical clinical field `lab_findings` (CBC values) exists for TPA CBC queries; it is not part of either form so it never blocks readiness.
+- Safety bug caught by tests: "BP 124/80" in the clinical note was read as "known hypertension". Past history is now only taken from explicit history lines in documents or explicit doctor statements.
+- Spoken replies use plain field names ("symptom duration"); the field table and PDF use the insurer form's own labels.
+- If the doctor speaks Hinglish/Hindi, the doctor console replies in Hindi (Devanagari) — medical values stay in English.
+- Schema changes are applied with `create_all` only (no migrations). If you ran an older build, use `docker compose down -v` once.

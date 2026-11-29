@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: claimproof
+      POSTGRES_PASSWORD: claimproof
+      POSTGRES_DB: claimproof
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claimproof -d claimproof"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    # All keys are optional. With none set, ClaimProof runs in built-in demo mode.
+    # Values come from your shell or from an optional .env file next to this compose file.
+    environment:
+      DATABASE_URL: postgresql+psycopg://claimproof:claimproof@db:5432/claimproof
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GOOGLE_STT_API_KEY: ${GOOGLE_STT_API_KEY:-}
+      BHASHINI_USER_ID: ${BHASHINI_USER_ID:-}
+      BHASHINI_API_KEY: ${BHASHINI_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata: {}

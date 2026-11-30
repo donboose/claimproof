@@ -33,6 +33,7 @@
 - The rule-based brain covers the demo vocabulary and common phrasing, not open-ended language.
 - No auth, no migrations (`create_all`), single process (the SSE broadcaster is in-memory).
 - Real mic/audio behaviour is not verified by me (see above).
+- The Playwright UI run failed once (a truncated assertion on the very first run against a freshly built clean clone) and then passed on 3 consecutive fresh-database runs. I couldn't reproduce it; it was probably cold-start timing. `e2e/ui_flow.py` needs a fresh DB (`docker compose down -v`), because it creates bed 204.
 
 ## Decisions
 - Compose reads optional keys via `environment: KEY: ${KEY:-}` (works on any Compose v2, starts with no `.env`).
@@ -50,3 +51,4 @@
 - Postgres enforces VARCHAR lengths (SQLite doesn't): an audit row overflowed in Docker only. Long/user-influenced columns are now TEXT, and `TEST_DATABASE_URL=postgresql+psycopg://...` runs the whole pytest suite on Postgres (passes).
 - In current Chromium `scrollIntoView()` returns a Promise; returning it from a React effect crashed the desk. Fixed, plus an ErrorBoundary so the UI never blanks or shows a stack trace.
 - Doctor answers sent to an already-confirmed question are routed to the newest open question for that case (e.g. a pending correction).
+- Clean-clone check: `git clone` → `docker compose up --build` with no `.env` → the UI loads on :3000 in demo mode on Postgres and the Playwright demo flow passes. (The sandboxed Docker CLI couldn't read `/tmp`, so the clone was made in a temporary git-ignored `.cleanclone/` folder in the project and deleted afterwards.)

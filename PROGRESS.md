@@ -94,3 +94,5 @@
 - Nemotron answered "yes" to "नहीं, कल शाम से नहीं, दो दिन से है।" ("no, not since yesterday, two days"); in its first run it also wrote "not explicitly stated" and "false" as clinical values. The deterministic yes-guard blocks that confirmation, but it's the least trustworthy option.
 - Gemma 3 27B broke the JSON schema. GPT-5 nano returned HTTP 400 on every call (probably rejects `temperature: 0` or the reasoning switch), so it is untested rather than bad.
 - Cost: about 1,500 tokens in and 150 out per turn, roughly half a US cent per full demo run.
+
+DeepSeek variants (same benchmark): `deepseek-v4.1-flash` 9/9 at 1.2 s median (1.4 s max, the most consistent); `deepseek-v4-flash-0731` 9/9 at 1.5 s; `deepseek-v4.1-flash-1017` 9/9 at 1.6 s; `deepseek-v4-flash` 8/9 on this second run (it labelled the Hindi correction as an "answer"; the value was right). **Recommended: `deepseek/deepseek-v4.1-flash`.**

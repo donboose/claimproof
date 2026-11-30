@@ -24,7 +24,7 @@
 ## What works
 - The whole demo flow 1–11 in demo mode, through the API (pytest) and the UI (Playwright typed-fallback run against Docker + Postgres, two tabs, live SSE updates).
 - Skip → reminder → "contact the doctor again"; changing a confirmed field needs a spoken yes; the TPA pre-existing-disease query asks the doctor, then drafts the letter; generation is refused when not ready; pending cases and doctor follow-up lists; Hindi replies to Hindi input.
-- Tests: **84 pytest pass** on SQLite, and on PostgreSQL via `TEST_DATABASE_URL` (59 before milestone 9). These cover requirements, state transitions, grounding, intents (EN/Hinglish/Devanagari), duration correction, readiness, PDF, the full flow, and mocked Sarvam/LLM providers.
+- Tests: **106 pytest pass** on SQLite, and on PostgreSQL via `TEST_DATABASE_URL` (59 before milestone 9). These cover requirements, state transitions, grounding, intents (EN/Hinglish/Devanagari), duration correction, readiness, PDF, the full flow, and mocked Sarvam/LLM providers.
 
 ## What's broken / cut / stubbed
 - **Anthropic and Gemini direct are untested live** (mocked HTTP only). The OpenAI-compatible path (OpenRouter) and Sarvam are tested live (see below).
@@ -64,3 +64,19 @@
 - Through the app's own endpoints: `/api/voice/speak` returned valid 22.05 kHz WAV for English and Hinglish in under 1 s. `/api/voice/transcribe` (`saaras:v4`, codemix) returned exact transcripts in under 0.5 s for a WAV clip and for a WebM/Opus clip (the format Chrome's MediaRecorder sends). Hinglish comes back code-mixed: "कल शाम से pain है, rebound tenderness है।". The rule parser handles that form for every demo line (checked locally).
 - Cost (STT ₹0.49/min): the browser recorder now detects speech by level. It stops 1.8 s after speech ends, gives up after 8 s of silence, and never uploads a silent clip or one under 0.6 s. The server also skips uploads under 1.5 KB. Total test spend: 2 short STT clips + 2 short TTS sentences.
 - Not tested with a real microphone (that needs you in Chrome). TTS is also paid (per character); every agent reply is spoken through Sarvam while the key is set.
+
+## Messy speech and LLM-first (after the first live voice test)
+- Live conversation that failed: "create a cashless case for beds 204" → "Which bed number?" → "204" → generic help. Causes:
+  - the free OpenRouter model was rate-limited, so the pattern parser answered;
+  - the pattern parser didn't accept "beds";
+  - the agent forgot its own question;
+  - the LLM only ever saw the single latest sentence.
+- Sarvam rejected Chrome's `audio/webm;codecs=opus` content type (only bare types are accepted). The type is now stripped to `audio/webm`.
+- **LLM-first** when a key is set: the model decides intent and values with context (last 4 turns, open case and what's missing, any pending question). Deterministic guard rails remain:
+  - catalog keys only, grounded snippets, judgment-field checks, no duplicate values;
+  - rule formatting for policy, amounts and insurer;
+  - the doctor's plain "yes" is decided by the detector; a model "yes" never confirms.
+- The keyless fallback handles: "beds", "bed no.", digits read one by one ("2 0 4", "two oh four"), "two hundred and four", Devanagari digits and number words ("दो सौ चार"), and "bad"/"bet" heard for "bed" (only before a number).
+- The agent remembers "Which bed number?": a numeric answer completes the original request, keeping what was said in the first turn; any other instruction replaces it. A stray bare number gets "Did you mean bed 204?" with a yes/no.
+- `app/tests/test_messy_input.py` covers all of this. 106 tests pass.
+- Not verified live: the LLM-first path. The free model stayed rate-limited (HTTP 429) for the whole session after earlier tests. A paid model is recommended for demos.

@@ -55,6 +55,8 @@ class SarvamSTT:
     def transcribe(self, audio: bytes, filename: str, content_type: str, language: str = "auto") -> Transcription:
         if not audio:
             raise STTError("empty audio")
+        # Chrome labels recordings "audio/webm;codecs=opus"; Sarvam rejects MIME parameters (seen live), so send the bare type.
+        content_type = (content_type or "audio/webm").split(";", 1)[0].strip() or "audio/webm"
         try:
             with httpx.Client(timeout=self.timeout_s, transport=self.transport) as client:
                 res = client.post(

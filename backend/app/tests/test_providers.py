@@ -28,7 +28,8 @@ def test_sarvam_stt_request_and_response():
         return httpx.Response(200, json={"request_id": "r1", "transcript": " Kal shaam se pain hai ", "language_code": "hi-IN"})
 
     stt = SarvamSTT("k-123", transport=httpx.MockTransport(handler))
-    res = stt.transcribe(b"RIFFfake", "speech.webm", "audio/webm", "auto")
+    res = stt.transcribe(b"RIFFfake", "speech.webm", "audio/webm;codecs=opus", "auto")
+    assert b"Content-Type: audio/webm\r\n" in seen["body"] and b"codecs" not in seen["body"]
     assert seen["url"] == SARVAM_STT_URL and seen["key"] == "k-123"
     assert b'name="model"' in seen["body"] and b"saaras:v4" in seen["body"] and b"unknown" in seen["body"] and b'name="file"' in seen["body"]
     assert res.transcript == "Kal shaam se pain hai" and res.language == "hi-IN" and res.provider == "sarvam"
@@ -264,37 +265,48 @@ def test_reasoning_switch_only_sent_to_openrouter():
     assert "reasoning" not in seen[1] and "reasoning" not in seen[2]
 
 
-def test_rules_win_on_confident_intent_and_values():
-    calls = {"n": 0}
+def test_llm_understands_with_context_and_guard_rails_apply():
+    prompts = []
+    replies = iter([
+        {"intent": "create_case", "bed_number": None, "fields": []},
+        {"intent": "create_case", "bed_number": "204", "fields": []},
+        {"intent": "create_case", "bed_number": "bed 204", "fields": [
+            {"key": "provisional_diagnosis", "value": "Acute appendicitis", "snippet": "acute appendicitis"},
+            {"key": "presenting_symptoms", "value": "acute appendicitis", "snippet": "acute appendicitis"},
+            {"key": "policy_number", "value": "SUR HLT 2026 004512", "snippet": "SUR HLT 2026 004512"},
+        ]},
+        {"intent": "generate_package", "fields": []},
+    ])
 
     def handler(req):
-        calls["n"] += 1
-        body = {"intent": "create_case", "bed_number": "204", "fields": [
-            {"key": "provisional_diagnosis", "value": "appendicitis", "snippet": "acute appendicitis"},
-            {"key": "presenting_symptoms", "value": "Acute appendicitis", "snippet": "acute appendicitis"},
-            {"key": "age", "value": 34, "snippet": "34"},
-        ]}
-        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(body)}}]})
+        prompts.append(json.loads(req.content)["messages"][1]["content"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(next(replies))}}]})
 
     g = GuardedLLM(OpenAIChat("k", "m", transport=httpx.MockTransport(handler)))
-    # Seen live: a model called "Generate the pre-auth form." create_case. Confident rule intents skip the model entirely.
-    assert g.parse_coordinator("Generate the pre-auth form.").intent == "generate_package" and calls["n"] == 0
-    p = g.parse_coordinator("Create a cashless case for bed 204. Patient has acute appendicitis, age 34.")
+    g.parse_coordinator("create a cashless case")
+    ctx = {"case": None, "recent_turns": [{"coordinator": "create a cashless case", "assistant": "Sure. Which bed number is the patient in?"}], "awaiting": "Which bed number is the patient in?"}
+    p = g.parse_coordinator("204", ctx)
+    assert p.intent == "create_case" and p.bed_number == "204"
+    assert "Which bed number is the patient in?" in prompts[1] and "Coordinator: create a cashless case" in prompts[1]
+    p = g.parse_coordinator("Create a cashless case for beds 204, acute appendicitis, policy number SUR HLT 2026 004512")
     got = {f.key: f.value for f in p.fields}
-    assert calls["n"] == 1 and p.intent == "create_case"
-    assert got["provisional_diagnosis"] == "Acute appendicitis"  # rules' reading wins
+    assert p.bed_number == "204" and got["policy_number"] == "SUR-HLT-2026-004512"  # rule formatting
     assert "presenting_symptoms" not in got  # same value under a second key is dropped
+    assert g.parse_coordinator("form bana do").intent == "generate_package"  # the model's understanding is used
 
 
-def test_doctor_rules_values_win_and_llm_adds_new_keys():
+def test_doctor_llm_values_used_but_yes_stays_deterministic():
     body = {"decision": "answer", "values": [
-        {"key": "symptom_duration", "value": "two days", "snippet": "two days"},
+        {"key": "symptom_duration", "value": "2 days", "snippet": "two days"},
         {"key": "clinical_findings", "value": "Tenderness in RIF", "snippet": "tenderness in RIF"},
     ]}
     g = GuardedLLM(OpenAIChat("k", "m", transport=_openai_reply(body)))
-    p = g.parse_doctor("Two days, and tenderness in RIF", ["symptom_duration"], False)
-    got = {v.key: v.value for v in p.values}
-    assert got["symptom_duration"] == "2 days" and got["clinical_findings"] == "Tenderness in RIF"
+    got = {v.key: v.value for v in g.parse_doctor("Two days, and tenderness in RIF", ["symptom_duration"], False).values}
+    assert got == {"symptom_duration": "2 days", "clinical_findings": "Tenderness in RIF"}
+    # "yes, but ..." with new values must never become a confirmation, whatever the model says.
+    g = GuardedLLM(OpenAIChat("k", "m", transport=_openai_reply({"decision": "yes", "values": []})))
+    p = g.parse_doctor("yes but it was two days, not since yesterday", ["symptom_duration"], True)
+    assert p.decision == "correction" and p.values[0].value.startswith("2 days")
 
 
 def test_rate_limit_is_not_retried_and_starts_cooldown():

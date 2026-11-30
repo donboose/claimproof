@@ -2,7 +2,8 @@
 
 Keyed providers (OpenAI, Anthropic, Gemini) are called over plain HTTPS with httpx and asked for a JSON object.
 Every response is validated with Pydantic; an invalid or failed call is retried once, then the rule-based result is used.
-The rule-based parser runs first and wins wherever it is confident (intent, every value it finds); the LLM only adds what the rules missed.
+When a key is set, the LLM does the understanding (intent, values, follow-ups), with the recent conversation as context.
+The rule-based parser is the keyless / rate-limited fallback, and also formats values and fills gaps the model left.
 Safety guards apply whatever the provider says:
 - only canonical field keys survive (unknown keys are dropped);
 - every value must carry a snippet, and callers ground snippets against the source text before saving anything;
@@ -67,11 +68,21 @@ If a value is not explicitly stated, leave it out. Reply with a single JSON obje
 Canonical field keys:
 {_FIELD_LIST}"""
 
-COORDINATOR_TASK = """Classify the coordinator's utterance and extract stated values.
-JSON schema: {"intent": one of [create_case, provide_info, check_status, ask_doctor, generate_package, approve, tpa_query, list_pending_cases, list_doctor_followups, mark_document_attached, help, unknown],
-"bed_number": string|null, "fields": [{"key","value","snippet"}], "is_correction": bool, "tpa_query_text": string|null,
+COORDINATOR_TASK = """You interpret what the hospital insurance coordinator just said (transcribed speech: expect misheard words, missing punctuation, Hinglish).
+Use the conversation so far. If the assistant just asked a question, a short reply ("204", "haan", "Suraksha") is the answer to it.
+Intents:
+- create_case: open a cashless case for a bed ("create a case for beds 204", "new case bed 2 0 4", "204" right after "Which bed number?")
+- provide_info: gives policy number, insurer, stay, cost, diagnosis or other case details
+- check_status: is it ready / what is missing / summary
+- ask_doctor: send the questions to the treating doctor
+- generate_package: generate / prepare the pre-auth form, PDF or package
+- approve: the coordinator approves the case
+- tpa_query: the TPA or insurer raised a query (put the query itself in tpa_query_text)
+- list_pending_cases, list_doctor_followups, mark_document_attached (a document is attached or received; set document_id), help, unknown
+JSON schema: {"intent": ..., "bed_number": string|null, "fields": [{"key","value","snippet"}], "is_correction": bool, "tpa_query_text": string|null,
 "document_id": one of [clinical_notes, usg_report, cbc_report, id_proof, policy_card] or null, "icd10_suggestion": string|null}
-Amounts are plain rupee integers as strings (eighty-five thousand -> "85000"); stay is days as a string."""
+bed_number is digits only ("bed two zero four" -> "204"). Amounts are plain rupee integers as strings (eighty-five thousand -> "85000"); stay is days as a string.
+Fields only for things stated in the utterance itself; snippets must be copied from the utterance, not from earlier turns."""
 
 DOCTOR_TASK = """The treating doctor is answering a question about these fields: {keys}. Awaiting a yes/no to a readback: {awaiting}.
 Decide: "answer" (new values), "yes", "no", "correction" (changes a value), "skip" (busy / later), or "unclear".
@@ -180,8 +191,35 @@ def _parse_json(raw: str, model: type[T]) -> T:
 
 # ---------- guarded provider ----------
 
-# Rule intents are precise regexes; only these weak outcomes let the LLM decide the intent.
-_WEAK_RULE_INTENTS = {"unknown", "help", "provide_info"}
+# Values whose format the rule parser gets exactly right (policy "SUR-HLT-2026-004512", rupee integers, mock insurer names): when the
+# rules read the same key from the same words, their formatting is used.
+_FORMAT_KEYS = {"policy_number", "insurer_name", "expected_length_of_stay_days", "estimated_cost_total", "age", "gender"}
+
+
+def _context_block(context: dict | None) -> str:
+    """Conversation context for the model: open case, what the assistant is waiting for, and the last few turns."""
+    if not context:
+        return ""
+    lines = []
+    case = context.get("case")
+    if case:
+        lines.append(f"Open case: bed {case.get('bed')}, {case.get('patient') or 'patient unknown'}, status {case.get('status')}; missing: {', '.join(case.get('missing') or []) or 'nothing'}")
+    else:
+        lines.append("Open case: none")
+    for t in context.get("recent_turns") or []:
+        lines.append(f"Coordinator: {t.get('coordinator', '')}")
+        if t.get("assistant"):
+            lines.append(f"Assistant: {t['assistant']}")
+    if context.get("awaiting"):
+        lines.append(f"The assistant is waiting for an answer to: {context['awaiting']}")
+    return "Conversation so far:\n" + "\n".join(lines) + "\n\n"
+
+
+def _digits_bed(value: str | None) -> str | None:
+    if not value:
+        return None
+    digits = re.sub(r"\D", "", nlu.words_to_digits(str(value)))
+    return digits if 1 <= len(digits) <= 4 else None
 
 # Judgment fields: from documents or the coordinator, the snippet itself must state the thing, not just a related fact
 # (e.g. a diagnosis is not a justification for surgery). Rejected values stay missing, so the doctor is asked.
@@ -196,15 +234,20 @@ def _normalize_policy(value: str) -> str:
     return re.sub(r"-{2,}", "-", re.sub(r"[\s/]+", "-", value.strip())).upper()
 
 
-def _merge(rule_values: list, llm_values: list) -> list:
-    """Rules win per key. An LLM value is added only for a new key, and not if it repeats a value already filed under another key
-    (e.g. the diagnosis also returned as presenting symptoms)."""
-    out = {v.key: v for v in rule_values}
-    for v in llm_values:
+def _merge(primary: list, secondary: list) -> list:
+    """`primary` wins per key. A `secondary` value is added only for a new key, and not if it repeats a value already filed under
+    another key (seen live: the diagnosis also returned as presenting symptoms)."""
+    out = {v.key: v for v in primary}
+    for v in secondary:
         if v.key in out or any(nlu.normalize(v.value) == nlu.normalize(o.value) for o in out.values()):
             continue
         out[v.key] = v
     return list(out.values())
+
+
+def _deduplicate(values: list) -> list:
+    """Drop a value that repeats one already filed under another key."""
+    return _merge([], values)
 
 
 def _clean(values: list, *, check_judgment: bool) -> list:
@@ -260,42 +303,37 @@ class GuardedLLM:
 
     def parse_coordinator(self, text: str, context: dict | None = None) -> CoordinatorPlan:
         rules = self.fallback.parse_coordinator(text, context)
-        confident = rules.intent not in _WEAK_RULE_INTENTS
-        if confident and rules.intent not in ("create_case",):
-            self.last_used = "rules"
-            return rules  # e.g. "generate the pre-auth form", "yes", "ask the doctor": no model call, no latency
-        plan = self._ask(SYSTEM_RULES, f"{COORDINATOR_TASK}\n\nUtterance:\n{text}", CoordinatorPlan)
+        plan = self._ask(SYSTEM_RULES, f"{COORDINATOR_TASK}\n\n{_context_block(context)}Utterance:\n{text}", CoordinatorPlan)
         if plan is None:
             return rules
-        if confident:
-            plan.intent = rules.intent
-        llm_fields = _clean(plan.fields, check_judgment=True)
-        plan.fields = _merge(rules.fields, llm_fields) if plan.intent in ("create_case", "provide_info") else []
-        plan.bed_number = rules.bed_number or plan.bed_number
-        plan.is_correction = plan.is_correction or rules.is_correction
-        plan.icd10_suggestion = rules.icd10_suggestion or plan.icd10_suggestion
+        # Guard rails on the model's reading; the understanding itself is the model's.
+        llm_fields = _deduplicate(_clean(plan.fields, check_judgment=True))
+        if plan.intent in ("create_case", "provide_info"):
+            rule_by_key = {v.key: v for v in rules.fields}
+            formatted = [rule_by_key[v.key] if v.key in _FORMAT_KEYS and v.key in rule_by_key else v for v in llm_fields]
+            plan.fields = _merge(formatted, rules.fields)
+        else:
+            plan.fields = []
+        plan.bed_number = _digits_bed(plan.bed_number) or rules.bed_number
+        plan.icd10_suggestion = plan.icd10_suggestion or rules.icd10_suggestion
         if plan.intent == "mark_document_attached":
-            plan.document_id = rules.document_id or plan.document_id
+            plan.document_id = plan.document_id or rules.document_id
         if plan.intent == "tpa_query":
-            plan.tpa_query_text = rules.tpa_query_text or plan.tpa_query_text
+            plan.tpa_query_text = plan.tpa_query_text or rules.tpa_query_text or text
         return plan
 
     def parse_doctor(self, text: str, ask_keys: list[str], awaiting_confirmation: bool, context: dict | None = None) -> DoctorParse:
         rules = self.fallback.parse_doctor(text, ask_keys, awaiting_confirmation, context)
-        if rules.decision in ("yes", "no", "skip"):
+        if rules.decision == "yes":
             self.last_used = "rules"
-            return rules  # confirmation decisions stay deterministic
+            return rules  # a plain spoken yes confirms clinical data: deterministic, never model-dependent
         task = DOCTOR_TASK.format(keys=", ".join(ask_keys) or "none", awaiting=awaiting_confirmation)
         parse = self._ask(SYSTEM_RULES, f"{task}\n\nDoctor said:\n{text}", DoctorParse)
         if parse is None:
             return rules
-        llm_values = _clean(parse.values, check_judgment=False)  # the doctor's own clinical statement is the source
-        if rules.values:
-            rules.values = _merge(rules.values, llm_values)
-            return rules
-        parse.values = llm_values
-        # Confirmation is safety-critical: a "yes" must be audible to the deterministic detector too.
-        if parse.decision == "yes" and nlu.yes_no(text) != "yes":
+        parse.values = _clean(parse.values, check_judgment=False)  # the doctor's own clinical statement is the source
+        if parse.decision == "yes":
+            # The model heard a yes the detector didn't, or a "yes, but ..." that carries new values: never confirm on that.
             return rules
         if parse.decision in ("answer", "correction") and not parse.values:
             return rules
@@ -306,7 +344,7 @@ class GuardedLLM:
         res = self._ask(SYSTEM_RULES, f"{DOCUMENT_TASK.format(doc_type=doc_type)}\n\nDocument:\n{text[:12000]}", ExtractionResult)
         if res is None:
             return rules
-        return _merge(rules, _clean(res.values, check_judgment=True))
+        return _merge(_deduplicate(_clean(res.values, check_judgment=True)), rules)  # the rules fill fields the model missed
 
 
 _rules = RuleBasedLLM()

@@ -92,6 +92,26 @@ def _pending(db: Session) -> PendingAction | None:
     return p
 
 
+def _llm_context(db: Session, case: Case | None, pending: PendingAction | None, current_turn_id: int) -> dict[str, Any]:
+    """What the model needs to understand a follow-up: the open case, the last few turns, and any question still open."""
+    turns = db.scalars(
+        select(ConversationTurn)
+        .where(ConversationTurn.channel == "coordinator", ConversationTurn.speaker == "coordinator", ConversationTurn.id != current_turn_id)
+        .order_by(ConversationTurn.id.desc())
+        .limit(4)
+    ).all()
+    summary = None
+    if case is not None:
+        r = check_readiness(case)
+        missing = ([] if r.insurer_set else ["insurer and policy number"]) + [spoken_label(k) for k in r.missing_mandatory][:8] + r.missing_documents
+        summary = {"bed": case.bed_number, "patient": case.patient_name, "status": case.status, "missing": missing}
+    return {
+        "case": summary,
+        "recent_turns": [{"coordinator": t.transcript, "assistant": t.agent_reply or ""} for t in reversed(turns)],
+        "awaiting": pending.prompt if pending else None,
+    }
+
+
 def _set_pending(db: Session, case: Case | None, action: str, prompt: str, payload: dict[str, Any] | None = None) -> None:
     for old in db.scalars(select(PendingAction).where(PendingAction.channel == "coordinator", PendingAction.resolved.is_(False))).all():
         old.resolved = True
@@ -116,19 +136,35 @@ def handle_message(db: Session, text: str, *, case_id: int | None = None, langua
     yn = nlu.yes_no(text) if len(text.split()) <= 6 else None
     plan: CoordinatorPlan | None = None
     intent = "unknown"
-    if pending and yn in ("yes", "no"):
+    llm_context = _llm_context(db, case, pending, turn.id)
+    if pending and pending.action == "need_bed" and (nlu.extract_bed(text) or nlu.bare_number(text)):
+        # The answer to "Which bed number?": finish the original request with both turns as the coordinator's words.
+        pending.resolved = True
+        bed = nlu.extract_bed(text) or nlu.bare_number(text)
+        original = str(pending.payload.get("text", ""))
+        ctx.transcript = f"{original} {text}".strip()
+        plan = get_llm().parse_coordinator(f"{original} Bed {bed}.", llm_context)
+        plan.intent, plan.bed_number = "create_case", bed
+        intent = plan.intent
+        try:
+            case, awaiting = _dispatch(db, ctx, plan, case, reply, data, changed)
+        except ToolError as exc:
+            reply.add(str(exc))
+    elif pending and pending.action != "need_bed" and yn in ("yes", "no"):
         pending.resolved = True
         intent = f"confirm_{pending.action}" if yn == "yes" else "cancel"
         if yn == "yes":
             case = db.get(Case, pending.case_id) if pending.case_id else case
             awaiting = _execute_pending(db, ctx, pending, case, reply, data, changed)
+            if data.get("case_id"):
+                case = db.get(Case, data["case_id"])
         else:
             reply.add("Okay, cancelled. Nothing was changed.", "ठीक है, रद्द कर दिया। कुछ नहीं बदला।")
     else:
         if pending:
             pending.resolved = True  # a new instruction replaces the unanswered confirmation
         try:
-            plan = get_llm().parse_coordinator(text, {"case_id": case.id if case else None})
+            plan = get_llm().parse_coordinator(text, llm_context)
         except Exception:  # noqa: BLE001 - provider failure falls back to rules inside get_llm; this is a last resort
             from .providers.rules import RuleBasedLLM
 
@@ -174,6 +210,12 @@ def _dispatch(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case |
         return case, False
     if intent == "list_doctor_followups":
         return case, _followups(db, ctx, reply, data)
+    if intent == "unknown" and nlu.bare_number(ctx.transcript):
+        bed = nlu.bare_number(ctx.transcript)
+        prompt = f"Did you mean bed {bed}? Say yes and I'll open its cashless case."
+        reply.add(prompt, f"क्या आपका मतलब बेड {bed} है? हाँ बोलिए तो मैं उसका कैशलेस केस खोल दूँगी।")
+        _set_pending(db, None, "create_case_for_bed", prompt, {"bed": bed})
+        return case, True
     if intent in ("help", "unknown") or (intent in ("yes", "no") and not plan.fields):
         if intent in ("yes", "no"):
             reply.add("There's nothing waiting for your confirmation right now.", "अभी कोई कन्फ़र्मेशन बाकी नहीं है।")
@@ -221,8 +263,10 @@ def _dispatch(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case |
 
 def _create(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case | None, reply: Reply, changed: list[str]) -> tuple[Case | None, bool]:
     if not plan.bed_number:
-        reply.add("Sure. Which bed number is the patient in?", "ज़रूर। मरीज़ किस बेड नंबर पर है?")
-        return case, False
+        prompt = "Sure. Which bed number is the patient in?"
+        reply.add(prompt, "ज़रूर। मरीज़ किस बेड नंबर पर है?")
+        _set_pending(db, None, "need_bed", prompt, {"text": ctx.transcript})
+        return case, True  # the mic reopens for the answer
     result = tools.create_case(db, ctx, bed_number=plan.bed_number)
     case = case_state.get_case(db, result["case_id"])
     if result["existing"]:
@@ -432,6 +476,15 @@ def _followups(db: Session, ctx: ToolContext, reply: Reply, data: dict) -> bool:
 # ---------------------------------------------------------------- confirmed sensitive actions
 
 def _execute_pending(db: Session, ctx: ToolContext, pending: PendingAction, case: Case | None, reply: Reply, data: dict, changed: list[str]) -> bool:
+    if pending.action == "create_case_for_bed":
+        plan = CoordinatorPlan(intent="create_case", bed_number=str(pending.payload.get("bed")))
+        try:
+            new_case, awaiting = _create(db, ctx, plan, case, reply, changed)
+        except ToolError as exc:
+            reply.add(str(exc))
+            return False
+        data["case_id"] = new_case.id if new_case else None
+        return awaiting
     try:
         if case is None:
             raise ToolError("That case no longer exists.")

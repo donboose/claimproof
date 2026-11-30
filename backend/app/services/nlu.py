@@ -53,9 +53,10 @@ _HI_NUMS = {
     "aath": 8, "nau": 9, "das": 10, "bees": 20, "tees": 30, "chalis": 40, "pachaas": 50, "pachas": 50, "saath": 60,
     "sattar": 70, "assi": 80, "pachasi": 85, "pachaasi": 85, "nabbe": 90, "sau": 100, "hazaar": 1000, "hazar": 1000,
     "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5, "छह": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10,
-    "पचासी": 85, "हज़ार": 1000, "हजार": 1000, "लाख": 100000,
+    "पचासी": 85, "सौ": 100, "हज़ार": 1000, "हजार": 1000, "लाख": 100000,
 }
-_HI_SCALE_WORDS = {"sau", "hazaar", "hazar", "हज़ार", "हजार", "लाख"}
+_HI_SCALE_WORDS = {"sau", "hazaar", "hazar", "सौ", "हज़ार", "हजार", "लाख"}
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
 def parse_number_words(phrase: str) -> int | None:
@@ -87,6 +88,10 @@ def parse_number_words(phrase: str) -> int | None:
 
 def words_to_digits(text: str) -> str:
     """Replace spans of number words with digits so regexes only need to handle digits."""
+    text = text.translate(_DEVANAGARI_DIGITS)
+    text = re.sub(r"\b(hundred|thousand|lakhs?)\s+and\s+", r"\1 ", text, flags=re.I)  # "two hundred and four"
+    _digit = r"(?:zero|one|two|three|four|five|six|seven|eight|nine|\d)"
+    text = re.sub(rf"\b({_digit})\s+oh\s+(?={_digit}\b)", r"\1 zero ", text, flags=re.I)  # "two oh four": spoken zero
     text = re.sub(r"(\d+(?:\.\d+)?)\s*(lakh|lakhs|lac|लाख)\b", lambda m: str(int(float(m.group(1)) * 100000)), text, flags=re.I)
     pattern = re.compile(
         r"\b(?:(?:" + "|".join(sorted(list(_UNITS) + list(_TENS) + list(_SCALES), key=len, reverse=True)) + r")(?:[\s\-]+|(?=[^\w\s\-])|$))+",
@@ -113,6 +118,10 @@ def words_to_digits(text: str) -> str:
     out = re.sub(r"\b(\d+)\s+(hazaar|hazar|हज़ार|हजार)\b", lambda m: str(int(m.group(1)) * 1000), out, flags=re.I)
     out = re.sub(r"(\d+(?:\.\d+)?)\s*(lakh|lakhs|lac|लाख)\b", lambda m: str(int(float(m.group(1)) * 100000)), out, flags=re.I)
     out = re.sub(r"\b(\d+)\s*k\b", lambda m: str(int(m.group(1)) * 1000), out, flags=re.I)
+    # Devanagari number phrases ("दो सौ चार") as one span, then any single words left over.
+    dev = sorted((k for k in _HI_NUMS if not k.isascii()), key=len, reverse=True)
+    dev_span = re.compile(r"(?:" + "|".join(dev) + r")(?:\s+(?:" + "|".join(dev) + r"))*")
+    out = dev_span.sub(lambda m: str(parse_number_words(m.group(0)) or m.group(0)), out)
     for word, n in _HI_NUMS.items():
         if not word.isascii():
             out = out.replace(word, str(n))
@@ -395,10 +404,24 @@ _COST_ITEMS = [
 ]
 
 
+_BED_DIGITS = r"(\d{2,4}(?!\d)|\d(?:[\s\-]\d){1,3}(?![\s\-]?\d))"  # "204" or digits read out one by one: "2 0 4"
+
+
 def extract_bed(text: str) -> str | None:
+    """Bed number after "bed", "beds", "bed no.", "बेड"/"बैड" (speech recognition produces all of these)."""
     t = words_to_digits(text)
-    m = re.search(r"(?:\bbed|बेड)\s*(?:no\.?|number|num|#)?\s*(\d{2,4})\b", t, re.I)
-    return m.group(1) if m else None
+    # "bad"/"bet"/"bedd" are common mishearings of "bed"; only accepted right before a number.
+    m = re.search(r"(?:\bbeds?\b|\bbed(?=\d)|\b(?:bad|bet|bedd)(?=\s*(?:no\.?|number)?\s*\d)|बेड|बैड)\s*(?:no\.?|number|num|#|नंबर)?\s*[:\-]?\s*" + _BED_DIGITS, t, re.I)
+    return re.sub(r"\D", "", m.group(1)) if m else None
+
+
+def bare_number(text: str) -> str | None:
+    """A short reply that is just a number ("204", "two zero four", "दो सौ चार", "it's 204"), for answering "which bed?"."""
+    t = words_to_digits(text).strip()
+    if len(t.split()) > 6:
+        return None
+    m = re.fullmatch(r"[^\d]{0,20}?" + _BED_DIGITS + r"[^\d]{0,20}", t)
+    return re.sub(r"\D", "", m.group(1)) if m else None
 
 
 def extract_policy_number(text: str) -> Stated | None:

@@ -2,12 +2,110 @@
 
 **Open http://localhost:3000 in Chrome or Edge and allow microphone access.**
 
-Voice-first AI insurance desk for cashless pre-authorization at small Indian hospitals.
+ClaimProof is a voice-first AI insurance desk for small Indian hospitals. The insurance coordinator talks to it in English, Hindi or Hinglish to open a cashless pre-authorisation case. ClaimProof reads the clinical notes and reports and fills the insurer's form, keeping a source snippet for every value. It works out exactly what is missing for that insurer and asks the treating doctor a short voice question for those items only. It reads the doctor's answer back and saves nothing until the doctor says "yes". It then drafts the pre-auth PDF package and TPA query responses for the coordinator to review and approve. Every value records where it came from and who verified it. ClaimProof never invents clinical information, never makes coverage decisions and never submits anything on its own.
+
+![Coordinator desk after reading the sample documents](docs/screenshots/02_after_documents.png)
 
 ## Quick start
 
 ```bash
-docker compose up
+docker compose up --build
 ```
 
-No `.env` and no API keys needed: the app runs in built-in demo mode.
+Then open http://localhost:3000 in Chrome or Edge and allow the microphone. Open the **Doctor Console** (top right, or http://localhost:3000/doctor) in a second tab or on a phone on the same network. No `.env` file and no API keys are needed. The 3-minute walkthrough is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+
+Tap the mic button, or hold **Space**, to talk. Every screen also has a "Type instead…" box. If you run an older build and the schema has changed, reset the database once with `docker compose down -v`.
+
+## Demo mode vs. keyed mode
+
+| | Demo mode (no keys, the default) | Keyed mode (optional, via `.env`) |
+|---|---|---|
+| Speech-to-text | Browser Web Speech API (Chrome/Edge) | Sarvam AI `saaras:v4` (code-mixed Hindi/English) when `SARVAM_API_KEY` is set |
+| Text-to-speech | Browser `speechSynthesis` | Sarvam AI `bulbul:v3` |
+| Understanding / extraction | Built-in rule-based brain (regex intents in English, romanised Hindi and Devanagari, number words, durations, findings) | OpenAI, Anthropic or Gemini (`LLM_PROVIDER=auto` picks the first keyed one) |
+| Fallback | — | Any provider error or timeout falls back to browser voice or the rule-based brain |
+
+The header badges show what is active. The yellow banner says when the app is in demo mode. To use keys, copy `.env.example` to `.env`, fill in only what you have, and run `docker compose up` again. `.env` is gitignored. **The keyed paths were built against the providers' current docs and tested with mocked HTTP only. They have not been tested against the live APIs.**
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        C[Coordinator Desk<br/>voice + typed fallback]
+        D[Doctor Console /doctor<br/>voice Q&A]
+    end
+    subgraph App["FastAPI app :3000 (serves the React build)"]
+        A[Agent<br/>intent → controlled tools]
+        T[tools.py<br/>only path to change state]
+        S[case_state.py<br/>field state machine + audit]
+        V[validation.py<br/>per-insurer readiness]
+        X[documents.py<br/>extraction + snippet grounding]
+        Q[doctor_queue.py<br/>ask → readback → yes]
+        P[pdf_gen.py<br/>package + TPA letters]
+        E[SSE /api/events]
+        L[LLM layer<br/>rules ⟵ fallback ⟵ OpenAI/Anthropic/Gemini]
+        VO[Voice API<br/>Sarvam STT/TTS]
+    end
+    DB[(PostgreSQL)]
+    C -- text or Sarvam audio --> A
+    D -- answers --> Q
+    A --> L
+    A --> T --> S --> DB
+    T --> X & Q & P & V
+    S -- events --> E -- live updates --> C & D
+    C & D -. optional .-> VO
+```
+
+Insurer requirements are data: `backend/app/requirements/*.json` (mock formats for "Suraksha Insurance" and "Acme Health TPA"). Each format lists the mandatory fields with its own labels, the required documents (some only for particular diagnoses), and which clinical fields need doctor confirmation.
+
+## Safety principles (enforced in code, covered by tests)
+
+- **No invented clinical information.** The system stores a value only if a document or a person stated it. Every extracted or spoken value must carry a snippet that is found in its source text (exact or close fuzzy match). Anything that fails this grounding check is discarded and audited.
+- **Every field tracks its value, source** (`document` / `coordinator_voice` / `doctor_voice` / `manual`), **source snippet and status** (`missing` / `extracted_unverified` / `stated_unverified` / `doctor_confirmed` / `disputed`).
+- **Only the doctor can verify clinical fields,** after a readback and a spoken "yes / haan". With an LLM configured, a doctor's "yes" still has to be recognised by the deterministic yes/no detector too.
+- **Doctor-confirmed values are protected.** Changing one needs an explicit spoken confirmation. Any change after the package is generated or approved invalidates the package or approval.
+- **A human approves; nothing is submitted.** Generating the package and approving the case each need a spoken "yes". Approval ends with "submit through your existing TPA portal".
+- **No coverage decisions.** The PDFs and letters say so, and the agent never predicts approval.
+- **Everything is audited** (who, what, old → new, source, time). The case screen has an audit log tab.
+- **Synthetic data only.** The hospital, patients, policies and insurers are fictional.
+
+## Provider dependencies
+
+| Service | Used for | Required? | If missing or down |
+|---|---|---|---|
+| Browser Web Speech API | STT/TTS in demo mode | No (Chrome/Edge) | Typed input; a banner explains |
+| Sarvam AI (`saaras:v4`, `bulbul:v3`) | Primary server STT/TTS for Indian languages | No | Browser voice, with a toast |
+| OpenAI / Anthropic / Gemini | Intent parsing, value and document extraction | No | Rule-based brain (one retry, then fallback) |
+| Google STT, BHASHINI | Alternative STT (interface stubs only) | No | Not wired |
+| Telephony (Exotel / Twilio) | Calling the doctor | No | Simulated Doctor Console; `GET /api/doctor/telephony` stub |
+| PostgreSQL 16 | Storage (in compose) | Yes (bundled) | — |
+
+Costs and risks are covered in [docs/DEPENDENCIES_AND_RISKS.md](docs/DEPENDENCIES_AND_RISKS.md).
+
+## Development
+
+```bash
+# backend (Python 3.12, uv)
+cd backend && uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
+.venv/bin/python -m pytest -q                      # SQLite
+TEST_DATABASE_URL=postgresql+psycopg://u:p@localhost:5432/db .venv/bin/python -m pytest -q   # optional, on Postgres
+DATABASE_URL=sqlite:///./dev.db .venv/bin/uvicorn app.main:app --port 3000   # local run on SQLite
+
+# frontend (Node 22)
+cd frontend && npm install && npm run dev          # Vite on :5173, proxies /api to :3000
+
+# UI click-through (Playwright, typed fallback, both tabs)
+python e2e/ui_flow.py http://localhost:3000 /tmp/shots
+```
+
+## Known limitations
+
+- **Mock insurer formats.** "Suraksha Insurance" and "Acme Health TPA" are invented. Real insurer/TPA forms and IRDAI formats are not reproduced.
+- **Simulated doctor channel.** The doctor answers in the Doctor Console (second tab or phone). No real calls or WhatsApp.
+- **No live TPA integration.** TPA queries are simulated (3 canned ones plus free text). Nothing is ever sent to an insurer.
+- **No OCR.** Uploaded images are stored but not read. Text and text-based PDFs are extracted.
+- **The rule-based brain covers the demo vocabulary** (appendicitis, hernia, cholecystitis, cataract and common phrasing). Broader language needs an LLM key.
+- **Keyed providers are untested live** (mocked-HTTP tests only).
+- Browser voice quality depends on the OS voices. Many systems have no Hindi voice, so Hindi replies are shown as text.
+- A single-process server, with `create_all` instead of migrations. It is a prototype and not hardened for production (no auth or multi-tenant handling).

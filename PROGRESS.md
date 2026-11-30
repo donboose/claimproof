@@ -3,13 +3,36 @@
 ## Milestones
 - [x] 1. Skeleton (compose + FastAPI + React on :3000, `/api/system/status`)
 - [x] 2. Data model, mock insurer formats (Suraksha / Acme), state machine + audit, validation engine, seed data, tests
+- [x] 3. Rule-based agent + controlled tools + `POST /api/agent/message`. Backend for docs/doctor/PDF/TPA (milestones 5–8) landed here too because the agent tools need them; the full demo flow 1–11 passes as an API test.
 - [x] 4. Voice layer: Web Speech STT/TTS wrapper + server (Sarvam) wrapper behind one interface, mic UX (tap-to-toggle, hold Space), barge-in, EN/HI/Auto toggle, unsupported-browser + mic-denied banners, typed fallback.
 - [x] 5. Documents UI: drag & drop upload, "Load sample documents", per-document "Attach sample" / "Mark attached" in the checklist, snippet tooltips.
 - [x] 6. Doctor Console (`/doctor`): incoming request card, Answer button (speaks the question, then listens), readback, yes / correction / skip loop, live coordinator updates over SSE.
 - [x] 7. PDF package (form with insurer labels, checklist, source appendix, merged documents, watermark), readiness gate, spoken-yes coordinator approval.
 - [x] 8. TPA queries (3 canned + free text): reuse doctor-confirmed data, ask the doctor for what's missing, draft letter (text + PDF) from verified fields only.
 - [x] 9. Sarvam STT (`saaras:v4`, codemix) and TTS (`bulbul:v3`) at `/api/voice/transcribe` and `/api/voice/speak`; OpenAI / Anthropic / Gemini via httpx behind `GuardedLLM` (JSON, Pydantic validation, one retry, rule fallback, unknown keys dropped, doctor "yes" must also be heard by the deterministic detector). Google STT / BHASHINI are interface stubs. **All keyed paths are tested with mocked HTTP only — untested live.**
-- [x] 3. Rule-based agent + controlled tools + `POST /api/agent/message`. Backend for docs/doctor/PDF/TPA (milestones 5–8) landed here too because the agent tools need them; the full demo flow 1–11 passes as an API test.
+- [x] 10. Polish: README (Mermaid, safety, providers, limitations), `docs/DEMO_SCRIPT.md` (≈2:50), `docs/DEPENDENCIES_AND_RISKS.md`, screenshots, Playwright click-through, Postgres test run, clean-clone `docker compose up --build` check.
+
+## Test first when you wake up
+1. `docker compose down -v && docker compose up --build`, open http://localhost:3000 in Chrome, allow the mic, and open http://localhost:3000/doctor in a second window.
+2. Follow `docs/DEMO_SCRIPT.md` **by voice**. I could only test with typed text and Playwright, not a real mic or audio. Watch:
+   - whether Chrome's transcript of "SUR HLT 2026 004512" and "eighty-five thousand" parses (it usually comes back as digits, which also parses);
+   - the Hinglish doctor line in Auto/Hindi mode (Chrome may return Devanagari; the rules handle common Devanagari words but this is less tested);
+   - barge-in (tap the mic while it speaks) and hold-Space push-to-talk.
+3. If you have a Sarvam key, put it in `.env` and restart. The badges should switch to Sarvam. This path is **untested live**.
+4. Download the PDF package and the TPA letter and check the layout.
+
+## What works
+- The whole demo flow 1–11 in demo mode, through the API (pytest) and the UI (Playwright typed-fallback run against Docker + Postgres, two tabs, live SSE updates).
+- Skip → reminder → "contact the doctor again"; changing a confirmed field needs a spoken yes; the TPA pre-existing-disease query asks the doctor, then drafts the letter; generation is refused when not ready; pending cases and doctor follow-up lists; Hindi replies to Hindi input.
+- Tests: **74 pytest pass** on SQLite, and on PostgreSQL via `TEST_DATABASE_URL` (59 before milestone 9). These cover requirements, state transitions, grounding, intents (EN/Hinglish/Devanagari), duration correction, readiness, PDF, the full flow, and mocked Sarvam/LLM providers.
+
+## What's broken / cut / stubbed
+- **Keyed providers are untested live** (Sarvam STT/TTS, OpenAI, Anthropic, Gemini). They are built from the docs and tested with mocked HTTP only.
+- Google STT and BHASHINI: interface stubs only. Telephony: a stub endpoint; the Doctor Console is the channel.
+- No OCR: images are stored, but no text is extracted.
+- The rule-based brain covers the demo vocabulary and common phrasing, not open-ended language.
+- No auth, no migrations (`create_all`), single process (the SSE broadcaster is in-memory).
+- Real mic/audio behaviour is not verified by me (see above).
 
 ## Decisions
 - Compose reads optional keys via `environment: KEY: ${KEY:-}` (works on any Compose v2, starts with no `.env`).

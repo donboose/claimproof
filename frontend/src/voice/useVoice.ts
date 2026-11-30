@@ -63,7 +63,7 @@ export function useVoice({ serverStt, serverTts, lang, onFinal, onToast }: Optio
       ? "Microphone access is blocked. Allow it in the address bar, or type below."
       : useServerStt || browserSupported
         ? null
-        : "Voice needs Chrome or Edge, or type below. (Or set SARVAM_API_KEY for server-side speech.)",
+        : "Use Chrome/Edge for voice, or set SARVAM_API_KEY. You can also type below.",
   };
 
   const cancelSpeech = useCallback(() => {

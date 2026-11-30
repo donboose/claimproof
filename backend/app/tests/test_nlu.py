@@ -118,3 +118,18 @@ def test_vitals_are_not_past_history():
     assert nlu.extract_past_history("O/E: Temp 100.2F, PR 96/min, BP 124/80 mmHg.") is None
     assert nlu.extract_past_history("koi purani bimari nahi, sugar nahi, bp nahi").value.startswith("No known pre-existing disease")
     assert nlu.extract_past_history("high BP for 5 years").value == "Known case of hypertension for 5 years"
+
+
+def test_chrome_style_transcripts():
+    from app.services.providers.rules import RuleBasedLLM
+
+    r = RuleBasedLLM()
+    plan = r.parse_coordinator("policy number s u r h l t 2026004512 suraksha insurance expected stay 3 days estimate around ₹85,000")
+    got = {f.key: f.value for f in plan.fields}
+    assert got["policy_number"] == "SUR-HLT-2026-004512" and got["estimated_cost_total"] == "85000"
+    d = r.parse_doctor("कल शाम से पेन है, अब राइट लोअर साइड में शिफ्ट हो गया है। रिबाउंड टेंडरनेस है, गार्डिंग भी है।", ["symptom_duration", "medical_justification"], False)
+    vals = {v.key: v.value for v in d.values}
+    assert vals["symptom_duration"] == "Since yesterday evening; pain migrated to right lower abdomen"
+    assert vals["medical_justification"] == "Rebound tenderness present, guarding present"
+    d = r.parse_doctor("गार्डिंग नहीं है, रिबाउंड टेंडरनेस है", ["medical_justification"], False)
+    assert {v.key: v.value for v in d.values}["medical_justification"] == "No guarding, rebound tenderness present"

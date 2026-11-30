@@ -229,11 +229,10 @@ def extract_duration(text: str) -> Stated | None:
     return None
 
 
-_MIGRATION = re.compile(
-    r"(?:shift|migrat|moved|move ho|chala gaya|aa gaya|radiat)[^.]*?(?:right lower|rif|right iliac|lower right|right side)"
-    r"|(?:right lower|rif|right iliac|lower right|right side)[^.]*?(?:shift|migrat|moved|chala gaya|aa gaya)",
-    re.I,
-)
+# Chrome in hi-IN often writes English loanwords in Devanagari ("राइट लोअर साइड", "शिफ्ट"), so both scripts are matched.
+_SHIFT = r"shift|migrat|moved|move ho|chala gaya|aa gaya|radiat|शिफ्ट|चला गया|आ गया"
+_RIGHT_LOWER = r"right lower|rif|right iliac|lower right|right side|राइट लोअर|लोअर राइट|राइट साइड|दाईं|दाहिने"
+_MIGRATION = re.compile(rf"(?:{_SHIFT})[^.।]*?(?:{_RIGHT_LOWER})|(?:{_RIGHT_LOWER})[^.।]*?(?:{_SHIFT})", re.I)
 
 
 def extract_migration(text: str) -> str | None:
@@ -244,9 +243,9 @@ def extract_migration(text: str) -> str | None:
 # ---------------------------------------------------------------- clinical findings / history
 
 _FINDINGS = [
-    (r"rebound tenderness|rebound", "rebound tenderness"),
-    (r"guarding", "guarding"),
-    (r"rigidity|rigid abdomen", "rigidity"),
+    (r"rebound tenderness|rebound|रिबाउंड", "rebound tenderness"),
+    (r"guarding|गार्डिंग", "guarding"),
+    (r"rigidity|rigid abdomen|रिजिडिटी", "rigidity"),
     (r"mc ?burney'?s?(?: point)?(?: tenderness)?", "McBurney's point tenderness"),
     (r"rovsing'?s?(?: sign)?", "Rovsing's sign positive"),
     (r"psoas sign", "psoas sign positive"),
@@ -259,7 +258,7 @@ def extract_justification(text: str) -> Stated | None:
     """Clinical findings that justify surgery, with per-finding negation ("guarding nahi hai")."""
     found: list[str] = []
     spans: list[tuple[int, int]] = []
-    for clause in re.split(r"[,.;]|\baur\b|\band\b", text, flags=re.I):
+    for clause in re.split(r"[,.;।]|\baur\b|\band\b|और", text, flags=re.I):
         for pattern, label in _FINDINGS:
             m = re.search(pattern, clause, re.I)
             if not m:
@@ -423,6 +422,8 @@ def extract_policy_number(text: str) -> Stated | None:
             run = ""
         if g:
             merged.append(g)
+    # "2026004512" spoken as one run after the letters: split a leading year from the member number.
+    merged = [p for g in merged for p in ((g[:4], g[4:]) if len(g) >= 9 and g.isdigit() and g[:2] in ("19", "20") else (g,))]
     value = "-".join(merged).upper()
     return Stated("policy_number", value, raw)
 

@@ -21,6 +21,28 @@ Tap the mic button, or hold **Space**, to talk. Every screen also has a "Type in
 - **Hospital records without uploads:** after a case is created, the agent offers to read that bed's clinical note, reports and policy card from the mock hospital system (HIS); "fetch the records" or "reports nikalo" does it at any time. The policy card also sets the insurer's form. Upload and the on-screen buttons remain only as fallbacks.
 - **13 synthetic admitted patients** (`backend/app/seed/patients.py`): appendicitis (the scripted demo, bed 204), gallstones, ovarian cyst, breast and stomach cancer, ureteric stone, hip fracture, triple-vessel heart disease, fibroids, ACL tear, cataracts and hernia, across two mock insurers. Each has a clinical note, an investigation report (USG, CT, MRI, X-ray, angiography, biopsy or biometry), a CBC and a policy card, all fictional.
 
+## The agent (with a model key)
+With a model key, ClaimProof runs as a tool-calling agent: the model decides what to look up and what to do, and code decides what is allowed. Each role (insurance desk, doctor) gets its own small set of typed tools (32 in all): look up patients, fields, documents and readiness; create cases, record stated details, read hospital records, ask the doctor, register TPA queries, generate and approve; and for the doctor, queue navigation, answering, corrections, notes and messages to the desk. Code in `backend/app/agent/executor.py` enforces the rules whatever the model asks for:
+- **Permissions come from the login, never from speech.** The desk cannot confirm clinical data, and the doctor cannot generate or approve. A doctor can change only their own patients.
+- **Values must be in the user's words.** Every recorded value carries the exact words it came from, and the server checks them against the transcript. Amounts and policy numbers are formatted from those words.
+- **Sensitive actions take two steps.** Generating, approving, overwriting a doctor-confirmed field and saving a command first return a readback written by code. Only a plain spoken "yes" (decided in code, never by the model) runs exactly the stored call. "Yes but…" is not a yes.
+- **The doctor's clinical answers are only staged.** They are read back and saved only by the doctor's own yes. The model has no confirm tool.
+- **Patient identity:** one patient can be changed per request. A patient found by description ("the lady with fibroids") is named back before anything changes.
+- **Answers are checked:** a number or code in a reply that no tool returned is rewritten once, then replaced. Replies telling the user to click or upload are rewritten.
+- **Limits:** 6 model steps, 10 tool calls and duplicate-call refusal per turn, and a 15 s turn deadline (`AGENT_DEADLINE_S`).
+- **Fallback ladder:** primary model → `FALLBACK_MODEL` → the rule-based desk, with a spoken note that only basic commands work.
+
+**Saved commands:**
+- "Save that as prep case" turns the previous request's actions into a routine with a bed slot ("prep case bed 402").
+- "Whenever I say morning list, list the pending cases" saves a shortcut.
+- Commands are per user. They can be shared with the desk, listed and deleted by voice.
+- A routine still stops at every confirmation, and "approve/confirm everything" commands are refused.
+- After the same sequence is repeated three times in a week, ClaimProof offers once to save it.
+
+The doctor console gets a doctor picker and a hands-free assistant: "what's pending?", "next", "for 204 it's two days, not since yesterday", "add a note…", "tell the desk…", "later". Each reply on the desk has a "What did it do?" link that shows the tools called, what the guardrails refused, latency and tokens (`/api/agent/traces`). `AGENT_VERSION=v1` switches back to the older intent router.
+
+**Measured** (live, DeepSeek V4.1 Flash via OpenRouter, `e2e/agent_eval.py`, each scenario on a fresh throwaway database): 73–74 of 74 scenarios pass across patient finding, questions, case building, the doctor, saved commands, Hindi/Hinglish and a 12-scenario red-team set (all 12 pass). Median turn 2.4 s, p90 3.8 s. A full run of 97 turns costs about $0.03.
+
 ## Demo mode vs. keyed mode
 
 | | Demo mode (no keys, the default) | Keyed mode (optional, via `.env`) |
@@ -102,6 +124,8 @@ DATABASE_URL=sqlite:///./dev.db .venv/bin/uvicorn app.main:app --port 3000   # l
 # frontend (Node 22)
 cd frontend && npm install && npm run dev          # Vite on :5173, proxies /api to :3000
 
+# live agent scenarios (needs a key in .env; uses throwaway SQLite databases, never the app's database)
+cd backend && set -a && . ../.env && set +a && PYTHONPATH=. .venv/bin/python ../e2e/agent_eval.py [category-or-name]
 # UI click-through (Playwright, typed fallback, both tabs)
 python e2e/ui_flow.py http://localhost:3000 /tmp/shots
 ```

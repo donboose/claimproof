@@ -1,5 +1,7 @@
 # ClaimProof agent v2: a tool-calling agent with deterministic guardrails
 
+> **Status (2026-11-30): implemented.** Decisions taken: keyless rules mode kept, saved commands per user with explicit sharing, doctor picker, full scope. Code in `backend/app/agent/`; results and deviations in `PROGRESS.md` ("Agent v2").
+
 Status: proposal, not started. Written after the v1 failures listed in "Why v1 is weak". Nothing here changes the safety rules in the README; it changes who decides what to do next.
 
 ## 1. Why v1 is weak

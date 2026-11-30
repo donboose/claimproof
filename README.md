@@ -27,7 +27,7 @@ Tap the mic button, or hold **Space**, to talk. Every screen also has a "Type in
 
 Any OpenAI-compatible endpoint works for the LLM, including OpenRouter (`OPENAI_BASE_URL=https://openrouter.ai/api/v1`, `OPENAI_MODEL=<model id>`) and local vLLM servers. The rule-based parser always runs first and wins wherever it is confident; the LLM only fills gaps (unusual phrasing, values the rules don't know). `LLM_TIMEOUT_S` (default 20) is a hard limit per call. `LLM_REASONING=off` (default) asks OpenRouter reasoning models to skip thinking, which cut one model from about 12 s to 1.5 s per turn. After a rate limit (HTTP 429) the app uses the rules for 60 s.
 
-The header badges show what is active. The yellow banner says when the app is in demo mode. To use keys, copy `.env.example` to `.env`, fill in only what you have, and run `docker compose up` again. `.env` is gitignored. **The LLM path has been tested live through OpenRouter (the full demo flow completes). Sarvam, Anthropic and Gemini direct have only been tested with mocked HTTP.**
+The header badges show what is active. The yellow banner says when the app is in demo mode. To use keys, copy `.env.example` to `.env`, fill in only what you have, and run `docker compose up` again. `.env` is gitignored. **Tested live: the LLM path through OpenRouter (the full demo flow completes) and Sarvam speech-to-text and text-to-speech. Anthropic and Gemini direct have only been tested with mocked HTTP.** With Sarvam on, the browser only uploads clips that contain speech: recording stops 1.8 s after you stop talking, gives up after 8 s of silence, and clips under 0.6 s are never sent. Sarvam STT is billed per minute of audio.
 
 ## Architecture
 
@@ -108,6 +108,6 @@ python e2e/ui_flow.py http://localhost:3000 /tmp/shots
 - **No live TPA integration.** TPA queries are simulated (3 canned ones plus free text). Nothing is ever sent to an insurer.
 - **No OCR.** Uploaded images are stored but not read. Text and text-based PDFs are extracted.
 - **The rule-based brain covers the demo vocabulary** (appendicitis, hernia, cholecystitis, cataract and common phrasing). Broader language needs an LLM key.
-- **Sarvam voice is untested live** (mocked-HTTP tests only). Free-tier OpenRouter models rate-limit quickly; the app then falls back to the rules.
+- Free-tier OpenRouter models rate-limit quickly; the app then falls back to the rules.
 - Browser voice quality depends on the OS voices. Many systems have no Hindi voice, so Hindi replies are shown as text.
 - A single-process server, with `create_all` instead of migrations. It is a prototype and not hardened for production (no auth or multi-tenant handling).

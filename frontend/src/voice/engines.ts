@@ -103,12 +103,46 @@ export class BrowserStt implements SttEngine {
   }
 }
 
+/** Speech detection for paid server STT: only clips that contain speech are uploaded, and recording ends soon after the speaker stops. */
+const VAD = { rms: 0.015, endSilenceMs: 1800, noSpeechMs: 8000, minClipMs: 600, maxClipMs: 30000 };
+
 export class ServerStt implements SttEngine {
   kind = "server" as const;
   private recorder: MediaRecorder | null = null;
   private stream: MediaStream | null = null;
   private aborted = false;
   private timer: number | null = null;
+  private vadTimer: number | null = null;
+  private audioCtx: AudioContext | null = null;
+  private heardSpeech = false;
+  private startedAt = 0;
+
+  /** Watch the mic level: stop after trailing silence, or give up if nobody speaks. */
+  private watchLevel(stream: MediaStream): void {
+    this.heardSpeech = false;
+    this.startedAt = performance.now();
+    try {
+      this.audioCtx = new AudioContext();
+      const analyser = this.audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      this.audioCtx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Float32Array(analyser.fftSize);
+      let lastLoud = this.startedAt;
+      this.vadTimer = window.setInterval(() => {
+        analyser.getFloatTimeDomainData(buf);
+        let sum = 0;
+        for (const v of buf) sum += v * v;
+        const now = performance.now();
+        if (Math.sqrt(sum / buf.length) > VAD.rms) {
+          this.heardSpeech = true;
+          lastLoud = now;
+        }
+        if (this.heardSpeech ? now - lastLoud > VAD.endSilenceMs : now - this.startedAt > VAD.noSpeechMs) this.stop();
+      }, 100);
+    } catch {
+      this.heardSpeech = true; // no level meter available: fall back to uploading what was recorded
+    }
+  }
 
   start(lang: VoiceLang, cb: ListenCallbacks): void {
     this.aborted = false;
@@ -126,8 +160,16 @@ export class ServerStt implements SttEngine {
         const chunks: Blob[] = [];
         recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
         recorder.onstop = async () => {
+          const durationMs = performance.now() - this.startedAt;
+          const heard = this.heardSpeech;
           this.cleanup();
           if (this.aborted || !chunks.length) {
+            cb.onEnd();
+            return;
+          }
+          if (!heard || durationMs < VAD.minClipMs) {
+            // Nothing worth paying to transcribe.
+            cb.onError("no-speech", "I didn't hear anything, so nothing was sent.");
             cb.onEnd();
             return;
           }
@@ -148,8 +190,9 @@ export class ServerStt implements SttEngine {
         };
         this.recorder = recorder;
         recorder.start();
+        this.watchLevel(stream);
         cb.onInterim("Listening… (tap again or release space to send)");
-        this.timer = window.setTimeout(() => this.stop(), 30000);
+        this.timer = window.setTimeout(() => this.stop(), VAD.maxClipMs);
       })
       .catch((err: DOMException) => {
         cb.onError(err.name === "NotAllowedError" ? "not-allowed" : "audio-capture", err.message);
@@ -159,6 +202,10 @@ export class ServerStt implements SttEngine {
 
   private cleanup(): void {
     if (this.timer) window.clearTimeout(this.timer);
+    if (this.vadTimer) window.clearInterval(this.vadTimer);
+    this.vadTimer = null;
+    void this.audioCtx?.close().catch(() => undefined);
+    this.audioCtx = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.recorder = null;

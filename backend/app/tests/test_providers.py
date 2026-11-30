@@ -82,8 +82,10 @@ def test_voice_endpoints_with_mocked_sarvam(client, monkeypatch):
     tts = SarvamTTS("k", transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"audios": [base64.b64encode(b"RIFFwav").decode()]})))
     monkeypatch.setattr(voice_api, "get_server_stt", lambda: stt)
     monkeypatch.setattr(voice_api, "get_server_tts", lambda: tts)
-    r = client.post("/api/voice/transcribe", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"language": "en"})
+    r = client.post("/api/voice/transcribe", files={"file": ("a.webm", b"audio" * 400, "audio/webm")}, data={"language": "en"})
     assert r.json() == {"transcript": "bed 204", "language": "en-IN", "provider": "sarvam"}
+    r = client.post("/api/voice/transcribe", files={"file": ("a.webm", b"tiny", "audio/webm")})
+    assert r.json()["provider"] == "skipped"  # never sent to the paid API
     r = client.post("/api/voice/speak", json={"text": "hello", "language": "en-IN"})
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav" and r.content == b"RIFFwav"
     bad = SarvamTTS("k", transport=httpx.MockTransport(lambda r: httpx.Response(429)))

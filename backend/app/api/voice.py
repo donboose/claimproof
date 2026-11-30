@@ -14,6 +14,7 @@ from ..services.providers.tts import TTSError, get_server_tts
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 log = logging.getLogger("claimproof.voice")
+MIN_AUDIO_BYTES = 1500  # roughly half a second of Opus; Sarvam STT is billed per minute of audio
 
 
 class SpeakIn(BaseModel):
@@ -29,6 +30,9 @@ async def transcribe(file: UploadFile = File(...), language: str = Form("auto"))
     audio = await file.read()
     if len(audio) > 10 * 1024 * 1024:
         raise HTTPException(413, "Recording too long")
+    if len(audio) < MIN_AUDIO_BYTES:
+        # Too short to hold speech (accidental tap): don't pay for a transcription.
+        return {"transcript": "", "language": None, "provider": "skipped"}
     try:
         result = await run_in_threadpool(stt.transcribe, audio, file.filename or "speech.webm", file.content_type or "audio/webm", language)
     except STTError as exc:

@@ -27,7 +27,7 @@
 - Tests: **84 pytest pass** on SQLite, and on PostgreSQL via `TEST_DATABASE_URL` (59 before milestone 9). These cover requirements, state transitions, grounding, intents (EN/Hinglish/Devanagari), duration correction, readiness, PDF, the full flow, and mocked Sarvam/LLM providers.
 
 ## What's broken / cut / stubbed
-- **Sarvam STT/TTS, Anthropic and Gemini direct are untested live** (mocked HTTP only). The OpenAI-compatible path is tested live through OpenRouter (see below).
+- **Anthropic and Gemini direct are untested live** (mocked HTTP only). The OpenAI-compatible path (OpenRouter) and Sarvam are tested live (see below).
 - Google STT and BHASHINI: interface stubs only. Telephony: a stub endpoint; the Doctor Console is the channel.
 - No OCR: images are stored, but no text is extracted.
 - The rule-based brain covers the demo vocabulary and common phrasing, not open-ended language.
@@ -59,3 +59,8 @@
 - The model on its own got demo-critical things wrong: "Generate the pre-auth form" was read as create_case; the diagnosis was also filed as presenting symptoms; "medical justification" was filled from the diagnosis line; the policy number came back unformatted. Design change: **rules first**. Confident rule intents skip the model; rule values win per key; the LLM only adds new keys and can't repeat a value under another key; judgment fields from documents or the coordinator (justification, duration, past history) must actually be stated in the snippet; the doctor's yes/no/skip never goes to the model. With that, the full 11-step flow completes live with the same values as demo mode, at 0–2 s per voice turn.
 - Free tier: after many calls, OpenRouter returned 429 for several minutes. Rate limits, server errors and timeouts are no longer retried; a 429 makes the app use the rules for 60 s. Only malformed answers are retried once.
 - Still open: loading the 3 sample documents took 44 s, because two document calls returned answers that failed validation (I couldn't inspect them: rate-limited). Rules already extract these documents fully, so this only costs time. A lower `LLM_TIMEOUT_S` caps it.
+
+## Live Sarvam test
+- Through the app's own endpoints: `/api/voice/speak` returned valid 22.05 kHz WAV for English and Hinglish in under 1 s. `/api/voice/transcribe` (`saaras:v4`, codemix) returned exact transcripts in under 0.5 s for a WAV clip and for a WebM/Opus clip (the format Chrome's MediaRecorder sends). Hinglish comes back code-mixed: "कल शाम से pain है, rebound tenderness है।". The rule parser handles that form for every demo line (checked locally).
+- Cost (STT ₹0.49/min): the browser recorder now detects speech by level. It stops 1.8 s after speech ends, gives up after 8 s of silence, and never uploads a silent clip or one under 0.6 s. The server also skips uploads under 1.5 KB. Total test spend: 2 short STT clips + 2 short TTS sentences.
+- Not tested with a real microphone (that needs you in Chrome). TTS is also paid (per character); every agent reply is spoken through Sarvam while the key is set.

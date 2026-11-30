@@ -1,0 +1,167 @@
+"""Keyed providers, tested with mocked HTTP only (no live keys were available). Live behaviour is untested."""
+
+from __future__ import annotations
+
+import base64
+import json
+
+import httpx
+import pytest
+
+from app.config import get_settings
+from app.services.providers import llm as llmmod
+from app.services.providers.llm import AnthropicChat, GeminiChat, GuardedLLM, OpenAIChat
+from app.services.providers.stt import SARVAM_STT_URL, SarvamSTT, STTError, sarvam_stt_params
+from app.services.providers.tts import SARVAM_TTS_URL, SarvamTTS, TTSError, clip_text
+
+
+# ---------- Sarvam ----------
+
+
+def test_sarvam_stt_request_and_response():
+    seen = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen["url"] = str(req.url)
+        seen["key"] = req.headers.get("api-subscription-key")
+        seen["body"] = req.content
+        return httpx.Response(200, json={"request_id": "r1", "transcript": " Kal shaam se pain hai ", "language_code": "hi-IN"})
+
+    stt = SarvamSTT("k-123", transport=httpx.MockTransport(handler))
+    res = stt.transcribe(b"RIFFfake", "speech.webm", "audio/webm", "auto")
+    assert seen["url"] == SARVAM_STT_URL and seen["key"] == "k-123"
+    assert b'name="model"' in seen["body"] and b"saaras:v4" in seen["body"] and b"unknown" in seen["body"] and b'name="file"' in seen["body"]
+    assert res.transcript == "Kal shaam se pain hai" and res.language == "hi-IN" and res.provider == "sarvam"
+
+
+def test_sarvam_stt_language_mapping():
+    assert sarvam_stt_params("en")["language_code"] == "en-IN"
+    assert sarvam_stt_params("hi") == {"model": "saaras:v4", "mode": "codemix", "language_code": "hi-IN"}
+
+
+@pytest.mark.parametrize("handler", [
+    lambda r: httpx.Response(403, json={"error": {"message": "bad key", "code": "x"}}),
+    lambda r: (_ for _ in ()).throw(httpx.ConnectError("down")),
+])
+def test_sarvam_stt_errors_raise(handler):
+    with pytest.raises(STTError):
+        SarvamSTT("k", transport=httpx.MockTransport(handler)).transcribe(b"x", "a.webm", "audio/webm")
+
+
+def test_sarvam_tts_request_and_decode():
+    seen = {}
+    wav = b"RIFF....WAVEfmt "
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen["url"] = str(req.url)
+        seen["json"] = json.loads(req.content)
+        return httpx.Response(200, json={"request_id": "r", "audios": [base64.b64encode(wav).decode()]})
+
+    out = SarvamTTS("k", transport=httpx.MockTransport(handler)).synthesize("Estimate ₹85,000.", "hi-IN")
+    assert out == wav and seen["url"] == SARVAM_TTS_URL
+    assert seen["json"]["language_code"] == "hi-IN" and seen["json"]["model"] == "bulbul:v3" and "₹" not in seen["json"]["text"]
+
+
+def test_sarvam_tts_error_and_clip():
+    with pytest.raises(TTSError):
+        SarvamTTS("k", transport=httpx.MockTransport(lambda r: httpx.Response(500))).synthesize("hi")
+    long = ("This is a sentence. " * 200).strip()
+    assert len(clip_text(long)) <= 2500 and clip_text(long).endswith(".")
+
+
+def test_voice_endpoints_without_key_return_503(client):
+    assert client.post("/api/voice/speak", json={"text": "hello"}).status_code == 503
+    r = client.post("/api/voice/transcribe", files={"file": ("a.webm", b"x", "audio/webm")})
+    assert r.status_code == 503
+
+
+def test_voice_endpoints_with_mocked_sarvam(client, monkeypatch):
+    from app.api import voice as voice_api
+
+    stt = SarvamSTT("k", transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"transcript": "bed 204", "language_code": "en-IN"})))
+    tts = SarvamTTS("k", transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"audios": [base64.b64encode(b"RIFFwav").decode()]})))
+    monkeypatch.setattr(voice_api, "get_server_stt", lambda: stt)
+    monkeypatch.setattr(voice_api, "get_server_tts", lambda: tts)
+    r = client.post("/api/voice/transcribe", files={"file": ("a.webm", b"audio", "audio/webm")}, data={"language": "en"})
+    assert r.json() == {"transcript": "bed 204", "language": "en-IN", "provider": "sarvam"}
+    r = client.post("/api/voice/speak", json={"text": "hello", "language": "en-IN"})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav" and r.content == b"RIFFwav"
+    bad = SarvamTTS("k", transport=httpx.MockTransport(lambda r: httpx.Response(429)))
+    monkeypatch.setattr(voice_api, "get_server_tts", lambda: bad)
+    assert client.post("/api/voice/speak", json={"text": "hello"}).status_code == 502
+
+
+# ---------- LLM ----------
+
+
+def _openai_reply(obj) -> httpx.MockTransport:
+    content = obj if isinstance(obj, str) else json.dumps(obj)
+    return httpx.MockTransport(lambda r: httpx.Response(200, json={"choices": [{"message": {"content": content}}]}))
+
+
+def test_openai_coordinator_parse_filters_unknown_keys():
+    plan = {"intent": "provide_info", "fields": [
+        {"key": "policy_number", "value": "SUR-HLT-2026-004512", "snippet": "SUR HLT 2026 004512"},
+        {"key": "made_up_field", "value": "x", "snippet": "x"},
+    ]}
+    g = GuardedLLM(OpenAIChat("k", "gpt-test", transport=_openai_reply(plan)))
+    p = g.parse_coordinator("Policy number SUR HLT 2026 004512")
+    assert p.intent == "provide_info" and [f.key for f in p.fields] == ["policy_number"] and g.last_used == "openai"
+
+
+def test_invalid_json_retries_once_then_falls_back_to_rules():
+    calls = {"n": 0}
+
+    def handler(req):
+        calls["n"] += 1
+        return httpx.Response(200, json={"choices": [{"message": {"content": "sorry, not json"}}]})
+
+    g = GuardedLLM(OpenAIChat("k", "gpt-test", transport=httpx.MockTransport(handler)))
+    p = g.parse_coordinator("Create a cashless case for bed 204")
+    assert calls["n"] == 2 and g.last_used == "rules"
+    assert p.intent == "create_case" and p.bed_number == "204"
+
+
+def test_llm_yes_needs_deterministic_yes():
+    g = GuardedLLM(OpenAIChat("k", "gpt-test", transport=_openai_reply({"decision": "yes", "values": []})))
+    assert g.parse_doctor("haan, sahi hai", ["symptom_duration"], True).decision == "yes"
+    # The model claims "yes" but the doctor didn't say it: rules decide.
+    assert g.parse_doctor("hmm let me think", ["symptom_duration"], True).decision == "unclear"
+
+
+def test_anthropic_and_gemini_wire_formats():
+    seen = {}
+
+    def anth(req):
+        seen["anth"] = (req.headers.get("x-api-key"), req.headers.get("anthropic-version"), json.loads(req.content)["model"])
+        return httpx.Response(200, json={"content": [{"type": "text", "text": '{"values": [{"key": "provisional_diagnosis", "value": "Acute appendicitis", "snippet": "Imp: Acute appendicitis"}]}'}]})
+
+    def gem(req):
+        seen["gem"] = (str(req.url), req.headers.get("x-goog-api-key"))
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"decision": "skip", "values": []}'}]}}]})
+
+    a = GuardedLLM(AnthropicChat("ak", "claude-haiku-5-5", transport=httpx.MockTransport(anth)))
+    vals = a.extract_document("Imp: Acute appendicitis", "clinical_notes")
+    assert vals[0].key == "provisional_diagnosis" and seen["anth"] == ("ak", "2023-06-01", "claude-haiku-5-5")
+    g = GuardedLLM(GeminiChat("gk", "gemini-2.5-flash", transport=httpx.MockTransport(gem)))
+    assert g.parse_doctor("baad mein", [], False).decision == "skip"
+    assert seen["gem"][0].endswith("/models/gemini-2.5-flash:generateContent") and seen["gem"][1] == "gk"
+
+
+def test_http_error_falls_back(monkeypatch):
+    g = GuardedLLM(AnthropicChat("k", "m", transport=httpx.MockTransport(lambda r: httpx.Response(529))))
+    assert g.extract_document("Imp: ? Acute appendicitis", "clinical_notes") is not None and g.last_used == "rules"
+
+
+def test_get_llm_picks_keyed_provider(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "g-key")
+    get_settings.cache_clear()
+    llmmod._cache.clear()
+    try:
+        assert llmmod.get_llm().name == "gemini"
+        assert get_settings().demo_mode is False
+    finally:
+        monkeypatch.delenv("GEMINI_API_KEY")
+        get_settings.cache_clear()
+        llmmod._cache.clear()
+    assert llmmod.get_llm().name == "rules"

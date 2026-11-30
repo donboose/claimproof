@@ -6,6 +6,9 @@
 - [x] 4. Voice layer: Web Speech STT/TTS wrapper + server (Sarvam) wrapper behind one interface, mic UX (tap-to-toggle, hold Space), barge-in, EN/HI/Auto toggle, unsupported-browser + mic-denied banners, typed fallback.
 - [x] 5. Documents UI: drag & drop upload, "Load sample documents", per-document "Attach sample" / "Mark attached" in the checklist, snippet tooltips.
 - [x] 6. Doctor Console (`/doctor`): incoming request card, Answer button (speaks the question, then listens), readback, yes / correction / skip loop, live coordinator updates over SSE.
+- [x] 7. PDF package (form with insurer labels, checklist, source appendix, merged documents, watermark), readiness gate, spoken-yes coordinator approval.
+- [x] 8. TPA queries (3 canned + free text): reuse doctor-confirmed data, ask the doctor for what's missing, draft letter (text + PDF) from verified fields only.
+- [x] 9. Sarvam STT (`saaras:v4`, codemix) and TTS (`bulbul:v3`) at `/api/voice/transcribe` and `/api/voice/speak`; OpenAI / Anthropic / Gemini via httpx behind `GuardedLLM` (JSON, Pydantic validation, one retry, rule fallback, unknown keys dropped, doctor "yes" must also be heard by the deterministic detector). Google STT / BHASHINI are interface stubs. **All keyed paths are tested with mocked HTTP only — untested live.**
 - [x] 3. Rule-based agent + controlled tools + `POST /api/agent/message`. Backend for docs/doctor/PDF/TPA (milestones 5–8) landed here too because the agent tools need them; the full demo flow 1–11 passes as an API test.
 
 ## Decisions

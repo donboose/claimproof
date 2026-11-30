@@ -17,10 +17,32 @@ router = APIRouter(prefix="/api/doctor", tags=["doctor"])
 VISIBLE = ("pending", "answered_awaiting_confirmation", "skipped")
 
 
+def _mine(db: Session, doctor_id: int):
+    """Filter questions to one doctor's patients (same rule the doctor's agent uses for write access)."""
+    from types import SimpleNamespace
+
+    from ..agent.tools_doctor import is_my_patient
+    from ..models import User
+
+    user = db.get(User, doctor_id)
+    if user is None:
+        return lambda q: True
+    ctx = SimpleNamespace(user_name=user.name)
+
+    def check(q: DoctorQuestion) -> bool:
+        case = db.get(Case, q.case_id)
+        return case is not None and is_my_patient(ctx, case, case.bed_number)  # type: ignore[arg-type]
+
+    return check
+
+
 @router.get("/queue")
-def queue(db: Session = Depends(get_db)) -> dict:
+def queue(doctor_id: int | None = None, db: Session = Depends(get_db)) -> dict:
     open_qs = db.scalars(select(DoctorQuestion).where(DoctorQuestion.status.in_(VISIBLE)).order_by(DoctorQuestion.status != "answered_awaiting_confirmation", DoctorQuestion.status == "skipped", DoctorQuestion.id.desc())).all()
-    recent = db.scalars(select(DoctorQuestion).where(DoctorQuestion.status == "confirmed").order_by(DoctorQuestion.resolved_at.desc()).limit(5)).all()
+    recent = db.scalars(select(DoctorQuestion).where(DoctorQuestion.status == "confirmed").order_by(DoctorQuestion.resolved_at.desc()).limit(20 if doctor_id else 5)).all()
+    if doctor_id:
+        mine = _mine(db, doctor_id)
+        open_qs, recent = [q for q in open_qs if mine(q)], [q for q in recent if mine(q)][:5]
     return {
         "open": [question_view(q, db.get(Case, q.case_id)) for q in open_qs],
         "recent": [question_view(q, db.get(Case, q.case_id)) for q in recent],

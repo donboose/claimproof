@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CaseList } from "../components/CaseList";
+import { CommandsPanel } from "../components/CommandsPanel";
 import { ConversationPanel } from "../components/ConversationPanel";
 import { SendIcon, StethoscopeIcon } from "../components/icons";
 import { DemoBanner, ProviderBadges, VoiceSupportBanner } from "../components/ProviderBadges";
@@ -62,6 +63,8 @@ export function CoordinatorDesk() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [lang, setLang] = useState<VoiceLang>("auto");
   const [typed, setTyped] = useState("");
+  const [agentV2, setAgentV2] = useState(false);
+  const [deskUser, setDeskUser] = useState<number | null>(null);
   const [lastReply, setLastReply] = useState<string>("Hello! Tap the mic and tell me what you need — for example, “Create a cashless case for bed 204.”");
   const [sending, setSending] = useState(false);
   const selectedRef = useRef(selected);
@@ -81,6 +84,8 @@ export function CoordinatorDesk() {
 
   useEffect(() => {
     api.status().then(setStatus).catch(() => toast("Can't reach the ClaimProof server.", "warning"));
+    api.agentInfo().then((i) => setAgentV2(i.version === "v2")).catch(() => undefined);
+    api.users("coordinator").then((u) => setDeskUser(u[0]?.id ?? null)).catch(() => undefined);
     refreshCases();
   }, [refreshCases, toast]);
 
@@ -212,6 +217,7 @@ export function CoordinatorDesk() {
               </>
             )}
           </div>
+          {agentV2 && <div className="border-t border-slate-200 p-3"><CommandsPanel userId={deskUser} example="save that as prep case" /></div>}
         </aside>
 
         <main className="flex min-h-0 flex-col border-r border-slate-200">
@@ -236,7 +242,7 @@ export function CoordinatorDesk() {
             </div>
           </section>
           <section className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-            <ConversationPanel turns={turns} interim={voice.phase === "listening" ? "" : sending ? voice.interim : ""} listening={voice.phase === "listening"} />
+            <ConversationPanel turns={turns} interim={voice.phase === "listening" ? "" : sending ? voice.interim : ""} listening={voice.phase === "listening"} traces={agentV2} />
           </section>
           <form onSubmit={submitTyped} className="flex gap-2 border-t border-slate-200 bg-white px-4 py-3">
             <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type instead…" aria-label="Type a message instead of speaking" className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600" data-testid="type-input" />

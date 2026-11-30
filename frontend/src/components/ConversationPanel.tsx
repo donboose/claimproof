@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { formatTime } from "../lib/format";
 import type { Turn } from "../lib/types";
+import { TraceView } from "./TraceView";
 import { EmptyState, cx } from "./ui";
 
-export function ConversationPanel({ turns, interim, listening }: { turns: Turn[]; interim: string; listening: boolean }) {
+export function ConversationPanel({ turns, interim, listening, traces = false }: { turns: Turn[]; interim: string; listening: boolean; traces?: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -24,6 +25,7 @@ export function ConversationPanel({ turns, interim, listening }: { turns: Turn[]
             <div className={cx("max-w-[90%] rounded-2xl rounded-bl-md px-3.5 py-2 text-sm leading-relaxed", t.speaker === "system" ? "border border-sky-200 bg-sky-50 text-sky-900" : "border border-slate-200 bg-white text-slate-800")}>
               {t.speaker === "system" && <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-sky-700">Update</span>}
               {t.reply}
+              {traces && t.speaker !== "system" && <div className="mt-1"><TraceView turnId={t.id} /></div>}
             </div>
           )}
         </div>

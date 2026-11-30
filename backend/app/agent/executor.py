@@ -45,6 +45,7 @@ def cancel_waiting(ctx: TurnCtx, status: str = "cancelled") -> None:
 
 def _make_pending(ctx: TurnCtx, name: str, args: dict[str, Any], readback: str, case_id: int | None, then: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     cancel_waiting(ctx)
+    args = {**args, "_transcript": ctx.transcript}  # the words the values were grounded in, for the replay after "yes"
     p = AgentPending(session_id=ctx.session.id, tool=name, args=args, args_hash=_hash(name, args), case_id=case_id, readback=readback, then_steps=then or [])
     ctx.db.add(p)
     ctx.db.flush()
@@ -84,7 +85,7 @@ def _run_call(ctx: TurnCtx, name: str, args: dict[str, Any], seen: set[str] | No
             target: Any = case.id if case else f"bed:{bed}"
             if ctx.write_case_id is not None and ctx.write_case_id != target and not ctx.confirmed:
                 return _err("Only one patient can be changed per request. Finish this patient first, then ask about the other.")
-            if not named_in_utterance(ctx, bed) and t.kind != SENSITIVE:
+            if not named_in_utterance(ctx, bed) and t.kind == WRITE:
                 # A patient found by description: say who before changing anything.
                 verb = t.description.split(".")[0].rstrip()
                 verb = verb[0].lower() + verb[1:]
@@ -136,6 +137,8 @@ def execute_pending(ctx: TurnCtx, p: AgentPending, record: list[dict[str, Any]])
     if t is None:
         return _err("That request has expired.")
     args = dict(p.args)
+    original = str(args.pop("_transcript", ""))
+    ctx.transcript = f"{original} {ctx.transcript}".strip()
     started = time.monotonic()
     try:
         if t.prepare:

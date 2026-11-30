@@ -45,7 +45,7 @@ def _context_line(case: Case) -> str:
     if case.patient_name:
         bits.append(case.patient_name)
     if dx and dx.value:
-        bits.append(re.sub(r"\s*\(provisional\)", "", dx.value).lower())
+        bits.append(re.sub(r"^\?\s*", "", re.sub(r"\s*\(provisional\)", "", dx.value)).lower())
     return ", ".join(bits)
 
 

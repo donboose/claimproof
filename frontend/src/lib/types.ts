@@ -180,3 +180,47 @@ export interface AdmittedPatient {
   ward: string;
   case_id: number | null;
 }
+
+export interface AgentInfo {
+  version: "v1" | "v2";
+  tools: Record<string, { name: string; kind: string; description: string }[]>;
+}
+
+export interface AppUser {
+  id: number;
+  role: "coordinator" | "doctor";
+  name: string;
+}
+
+export interface SavedCommandT {
+  id: number;
+  user_id: number;
+  name: string;
+  kind: "shortcut" | "routine";
+  triggers: string[];
+  description: string;
+  shared: boolean;
+  use_count: number;
+  last_used_at: string | null;
+}
+
+export interface TraceCall {
+  tool: string;
+  args: Record<string, unknown>;
+  ok: boolean;
+  status?: string | null;
+  error?: string | null;
+  confirmed?: boolean;
+  ms: number;
+}
+
+export interface AgentTraceT {
+  id: number;
+  turn_id: number;
+  model: string | null;
+  outcome: string;
+  latency_ms: number;
+  tokens_in: number;
+  tokens_out: number;
+  tool_calls: TraceCall[];
+}

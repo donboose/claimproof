@@ -149,6 +149,7 @@ def patient_line(ctx: TurnCtx, bed: str) -> str:
     his = BY_BED.get(bed)
     case = find_case_by_bed(ctx.db, bed)
     dx = case.field("provisional_diagnosis").value if case and case.field("provisional_diagnosis") and case.field("provisional_diagnosis").value else (his.diagnosis if his else "")  # type: ignore[union-attr]
+    dx = re.sub(r"^\?\s*", "", dx or "").replace(" (provisional)", "")
     name = adm.patient_name if adm else (case.patient_name if case else "unknown")
     return f"bed {bed}, {name}" + (f", {dx}" if dx else "")
 

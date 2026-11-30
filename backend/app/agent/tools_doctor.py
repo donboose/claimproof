@@ -84,6 +84,7 @@ def _stage(ctx: TurnCtx, q: DoctorQuestion, values: dict[str, tuple[str, str]], 
     q.status = "answered_awaiting_confirmation"
     lang = "hi" if ctx.lang == "hi" else "en"
     readback = _readback(case, q, lang) if q.purpose != "correction" or len(proposed) == 1 else _multi_readback(case, proposed, lang)
+    readback = (f"बेड {case.bed_number}: " if lang == "hi" else f"For bed {case.bed_number}, {case.patient_name}: ") + readback
     missing = [k for k in q.field_keys if k not in proposed and q.purpose == "collect"]
     if missing:
         readback = f"I still don't have {', '.join(spoken_label(k) for k in missing)}; you can add it now, or say yes to save these. " + readback

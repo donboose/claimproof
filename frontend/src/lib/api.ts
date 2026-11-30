@@ -1,4 +1,4 @@
-import type { AdmittedPatient, AgentReplyT, AuditEntry, CaseDetailT, CaseSummary, DoctorQuestionT, DoctorReplyT, ProviderStatus, Turn } from "./types";
+import type { AdmittedPatient, AgentInfo, AgentReplyT, AgentTraceT, AppUser, SavedCommandT, AuditEntry, CaseDetailT, CaseSummary, DoctorQuestionT, DoctorReplyT, ProviderStatus, Turn } from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -51,7 +51,13 @@ export const api = {
   setInsurer: (id: number, insurerId: string) => request<CaseDetailT>(`/api/cases/${id}/insurer/${insurerId}`, { method: "PUT" }),
   cannedTpa: () => request<{ id: string; text: string }[]>("/api/tpa/canned"),
   simulateTpa: (id: number, text: string) => post<{ reply: string; reply_hi: string; case: CaseDetailT }>(`/api/cases/${id}/tpa-queries`, { text }),
-  doctorQueue: () => request<{ open: DoctorQuestionT[]; recent: DoctorQuestionT[] }>("/api/doctor/queue"),
+  doctorQueue: (doctorId?: number | null) => request<{ open: DoctorQuestionT[]; recent: DoctorQuestionT[] }>(`/api/doctor/queue${doctorId ? `?doctor_id=${doctorId}` : ""}`),
+  agentInfo: () => request<AgentInfo>("/api/agent/info"),
+  users: (role: string) => request<AppUser[]>(`/api/users?role=${role}`),
+  doctorAgent: (text: string, userId: number | null, language: string) => post<AgentReplyT>("/api/doctor/agent/message", { text, user_id: userId, language }),
+  commands: (userId: number) => request<SavedCommandT[]>(`/api/commands?user_id=${userId}`),
+  patchCommand: (id: number, userId: number, patch: { shared?: boolean; enabled?: boolean }) => request<SavedCommandT>(`/api/commands/${id}`, { method: "PATCH", body: JSON.stringify({ user_id: userId, ...patch }) }),
+  traces: (turnId: number) => request<AgentTraceT[]>(`/api/agent/traces?turn_id=${turnId}`),
   doctorQuestion: (id: number) => request<DoctorQuestionT>(`/api/doctor/questions/${id}`),
   doctorAnswer: (text: string, questionId: number | null, language: string) => post<DoctorReplyT>("/api/doctor/answer", { text, question_id: questionId, language }),
   formats: () => request<{ id: string; name: string; kind: string; label: string }[]>("/api/formats"),

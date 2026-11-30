@@ -50,7 +50,7 @@ def search_patients(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "matches": [], "note": "No keyword match. All admitted patients follow; pick by meaning, and if several fit, ask which.", "admitted": rows}
 
 
-@tool("get_patient", "Overview of one patient: identity, diagnosis, case status, what is missing for pre-auth, documents, hospital records not yet read, open doctor question, TPA queries.", {"bed": BED})
+@tool("get_patient", "Overview of one patient in one call: identity, diagnosis, case status, every recorded field value with its verification status, what is missing for pre-auth, documents, hospital records not yet read, open doctor question, TPA queries.", {"bed": BED})
 def get_patient(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
     bed, case = resolve(ctx, a.get("bed"))
     adm = admission(ctx.db, bed)
@@ -69,6 +69,7 @@ def get_patient(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
         documents=[d.filename for d in case.documents],
         hospital_records_not_read=[hospital_records.label(k) for k in hospital_records.not_yet_read(case)],
         package_generated=case.package_generated_at is not None,
+        recorded=[f"{spoken_label(f.key)}: {f.value} [{'doctor-confirmed' if f.verification_status == 'doctor_confirmed' else 'unverified' if f.verification_status in ('extracted_unverified', 'stated_unverified') else f.verification_status}]" for f in case.fields if f.value and f.key not in ("bed_number", "patient_name", "age", "gender")][:24],
     )
     q = open_question(ctx.db, case.id)
     if q:

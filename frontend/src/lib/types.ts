@@ -170,3 +170,13 @@ export interface ServerEvent {
   kind?: "info" | "success" | "warning";
   question_id?: number;
 }
+
+export interface AdmittedPatient {
+  bed: string;
+  name: string;
+  age: number;
+  gender: string;
+  diagnosis: string;
+  ward: string;
+  case_id: number | null;
+}

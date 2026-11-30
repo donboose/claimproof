@@ -40,6 +40,14 @@ def formats() -> list[dict]:
     return [{"id": f.id, "name": f.name, "kind": f.kind, "label": "Mock insurer format (demo)"} for f in all_formats().values()]
 
 
+@router.get("/patients")
+def list_patients(db: Session = Depends(get_db)) -> list[dict]:
+    """Admitted patients from the mock admission register, with their case if one exists."""
+    from ..services.patient_search import roster
+
+    return [{"bed": e.bed, "name": e.name, "age": e.age, "gender": e.gender, "diagnosis": e.diagnosis, "ward": e.ward, "case_id": e.case_id} for e in roster(db)]
+
+
 @router.get("/cases")
 def list_cases(db: Session = Depends(get_db)) -> list[dict]:
     cases = db.scalars(select(Case).order_by(Case.updated_at.desc())).all()

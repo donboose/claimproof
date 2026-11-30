@@ -1,4 +1,4 @@
-import type { AgentReplyT, AuditEntry, CaseDetailT, CaseSummary, DoctorQuestionT, DoctorReplyT, ProviderStatus, Turn } from "./types";
+import type { AdmittedPatient, AgentReplyT, AuditEntry, CaseDetailT, CaseSummary, DoctorQuestionT, DoctorReplyT, ProviderStatus, Turn } from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -33,6 +33,7 @@ const post = <T>(path: string, body?: unknown) => request<T>(path, { method: "PO
 export const api = {
   status: () => request<ProviderStatus>("/api/system/status"),
   cases: () => request<CaseSummary[]>("/api/cases"),
+  patients: () => request<AdmittedPatient[]>("/api/patients"),
   caseDetail: (id: number) => request<CaseDetailT>(`/api/cases/${id}`),
   audit: (id: number) => request<AuditEntry[]>(`/api/cases/${id}/audit`),
   conversation: (caseId: number | null) => request<Turn[]>(`/api/agent/conversation${caseId ? `?case_id=${caseId}` : ""}`),

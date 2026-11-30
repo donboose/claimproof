@@ -210,3 +210,25 @@ def test_download_by_voice(client):
     say(client, "The TPA is asking for additional clinical justification for surgery.", c307["id"])
     dl = say(client, "download the TPA reply", c307["id"])["data"]["download"]
     assert dl["filename"].startswith("tpa_response_bed307") and client.get(dl["url"]).content.startswith(b"%PDF")
+
+
+def test_doctor_yes_with_a_non_clinical_value_saves_it_without_confirming(client):
+    """Regression: a doctor's answer that also mentioned the stay crashed on 'yes' (stay needs no doctor confirmation)."""
+    from app.db import SessionLocal
+    from app.models import Case, DoctorQuestion
+    from app.services.doctor_queue import _confirm
+    from app.models import ConversationTurn
+
+    cid, q = _setup_through_step5(client)
+    with SessionLocal() as db:
+        dq = db.get(DoctorQuestion, q["id"])
+        dq.proposed_values = {"symptom_duration": "2 months", "expected_length_of_stay_days": "15"}
+        dq.status = "answered_awaiting_confirmation"
+        turn = ConversationTurn(channel="doctor", case_id=cid, speaker="doctor", transcript="yes")
+        db.add(turn)
+        db.flush()
+        _confirm(db, db.get(Case, cid), dq, turn, "en")
+        db.commit()
+    f = fields(client, cid)
+    assert f["symptom_duration"]["verification_status"] == "doctor_confirmed"
+    assert f["expected_length_of_stay_days"]["value"] == "15" and f["expected_length_of_stay_days"]["verification_status"] != "doctor_confirmed"

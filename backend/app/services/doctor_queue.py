@@ -323,11 +323,13 @@ def _confirm(db: Session, case: Case, q: DoctorQuestion, turn: ConversationTurn,
         ref = (q.proposed_snippets or {}).get(key) or {"turn_id": q.answer_turn_id or turn.id, "snippet": q.answer_transcript or ""}
         ref = {**ref, "confirmed_turn_id": turn.id}
         case_state.set_field(db, case, key, value, source_type="doctor_voice", source_ref=ref, actor="doctor", allow_overwrite_confirmed=True)
-        case_state.confirm_field(db, case, key, actor="doctor", confirmed_by=who, via=via)
+        f = case.field(key)
+        if f is not None and f.requires_doctor_confirmation:  # a non-clinical value the doctor mentioned (e.g. stay) is recorded in their words, nothing to confirm
+            case_state.confirm_field(db, case, key, actor="doctor", confirmed_by=who, via=via)
         changed.append(key)
     for key in q.confirm_keys or []:
         f = case.field(key)
-        if f and f.value and f.verification_status != "doctor_confirmed":
+        if f and f.value and f.requires_doctor_confirmation and f.verification_status != "doctor_confirmed":
             case_state.confirm_field(db, case, key, actor="doctor", confirmed_by=who, via=via)
             changed.append(key)
     q.status = "confirmed"

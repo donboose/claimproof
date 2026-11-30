@@ -14,3 +14,4 @@ __pycache__/
 test-results/
 playwright-report/
 .DS_Store
+e2e/screenshots/

@@ -45,6 +45,12 @@ def answer(body: DoctorAnswerIn, db: Session = Depends(get_db)) -> DoctorReply:
         q = db.scalars(select(DoctorQuestion).where(DoctorQuestion.status == "confirmed").order_by(DoctorQuestion.resolved_at.desc())).first()
     if q is None:
         raise HTTPException(404, "No question for the doctor right now")
+    if q.status in ("confirmed", "superseded"):
+        # A newer open question for the same case (e.g. a pending correction) takes precedence.
+        newer = db.scalars(
+            select(DoctorQuestion).where(DoctorQuestion.case_id == q.case_id, DoctorQuestion.id > q.id, DoctorQuestion.status.in_(VISIBLE)).order_by(DoctorQuestion.id.desc())
+        ).first()
+        q = newer or q
     if q.status == "skipped":
         q.status = "pending"
     reply = doctor_queue.record_answer(db, q, body.text.strip(), language=body.language)

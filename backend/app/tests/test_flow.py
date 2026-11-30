@@ -86,7 +86,7 @@ def test_demo_flow_steps_1_to_11(client):
     # 7. correction -> readback -> confirm -> audit entry
     a = doctor(client, "Actually, two days, not since yesterday.", q["id"])
     assert a["status"] == "answered_awaiting_confirmation" and a["proposed_values"]["symptom_duration"].startswith("2 days")
-    a = doctor(client, "yes", a["question_id"])
+    a = doctor(client, "yes", q["id"])  # sent to the old (confirmed) question id: routed to the pending correction
     assert fields(client, cid)["symptom_duration"]["value"].startswith("2 days")
     audit = client.get(f"/api/cases/{cid}/audit").json()
     dur = [e for e in audit if e["field_key"] == "symptom_duration" and e["action"] == "field_set"]

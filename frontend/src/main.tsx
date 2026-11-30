@@ -1,17 +1,23 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ToastProvider } from "./components/Toasts";
 import "./index.css";
-
-function App() {
-  return (
-    <main className="min-h-screen flex items-center justify-center">
-      <h1 className="text-3xl font-semibold text-teal-700">ClaimProof — Coordinator Desk</h1>
-    </main>
-  );
-}
+import { CoordinatorDesk } from "./pages/CoordinatorDesk";
+import { DoctorConsole } from "./pages/DoctorConsole";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+    <ToastProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/doctor" element={<DoctorConsole />} />
+          <Route path="*" element={<CoordinatorDesk />} />
+        </Routes>
+      </BrowserRouter>
+    </ToastProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );

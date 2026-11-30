@@ -3,6 +3,9 @@
 ## Milestones
 - [x] 1. Skeleton (compose + FastAPI + React on :3000, `/api/system/status`)
 - [x] 2. Data model, mock insurer formats (Suraksha / Acme), state machine + audit, validation engine, seed data, tests
+- [x] 4. Voice layer: Web Speech STT/TTS wrapper + server (Sarvam) wrapper behind one interface, mic UX (tap-to-toggle, hold Space), barge-in, EN/HI/Auto toggle, unsupported-browser + mic-denied banners, typed fallback.
+- [x] 5. Documents UI: drag & drop upload, "Load sample documents", per-document "Attach sample" / "Mark attached" in the checklist, snippet tooltips.
+- [x] 6. Doctor Console (`/doctor`): incoming request card, Answer button (speaks the question, then listens), readback, yes / correction / skip loop, live coordinator updates over SSE.
 - [x] 3. Rule-based agent + controlled tools + `POST /api/agent/message`. Backend for docs/doctor/PDF/TPA (milestones 5–8) landed here too because the agent tools need them; the full demo flow 1–11 passes as an API test.
 
 ## Decisions
@@ -18,3 +21,6 @@
 - Spoken replies use plain field names ("symptom duration"); the field table and PDF use the insurer form's own labels.
 - If the doctor speaks Hinglish/Hindi, the doctor console replies in Hindi (Devanagari) — medical values stay in English.
 - Schema changes are applied with `create_all` only (no migrations). If you ran an older build, use `docker compose down -v` once.
+- Postgres enforces VARCHAR lengths (SQLite doesn't): an audit row overflowed in Docker only. Long/user-influenced columns are now TEXT, and `TEST_DATABASE_URL=postgresql+psycopg://...` runs the whole pytest suite on Postgres (passes).
+- In current Chromium `scrollIntoView()` returns a Promise; returning it from a React effect crashed the desk. Fixed, plus an ErrorBoundary so the UI never blanks or shows a stack trace.
+- Doctor answers sent to an already-confirmed question are routed to the newest open question for that case (e.g. a pending correction).

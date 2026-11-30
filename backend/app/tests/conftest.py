@@ -16,9 +16,14 @@ from app import models  # noqa: E402,F401
 from app.seed.demo import seed_all  # noqa: E402
 
 
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")  # e.g. a throwaway PostgreSQL, to catch dialect differences
+
+
 @pytest.fixture(autouse=True)
 def fresh_db(tmp_path):
-    dbmod.configure(f"sqlite:///{tmp_path / 'test.db'}")
+    dbmod.configure(TEST_DATABASE_URL or f"sqlite:///{tmp_path / 'test.db'}")
+    if TEST_DATABASE_URL:
+        dbmod.Base.metadata.drop_all(dbmod.engine)
     dbmod.Base.metadata.create_all(dbmod.engine)
     with dbmod.SessionLocal() as s:
         seed_all(s)

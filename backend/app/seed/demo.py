@@ -42,6 +42,7 @@ def sample_text(key: str) -> str:
 
 def seed_all(db: Session) -> bool:
     """Seed the demo cases once; admissions are added for any bed not yet in the register. Returns True when data was inserted."""
+    _ensure_users(db)
     first_time = not db.scalar(select(func.count(Admission.id)))
     now = utcnow()
     known = set(db.scalars(select(Admission.bed_number)).all())
@@ -60,6 +61,18 @@ def seed_all(db: Session) -> bool:
     case_state.audit(db, None, "system", "seed_loaded", source="synthetic demo data")
     db.commit()
     return True
+
+
+def _ensure_users(db: Session) -> None:
+    """The desk user and one user per treating doctor (the doctor console's picker)."""
+    from ..models import User
+
+    have = {(u.role, u.name) for u in db.scalars(select(User)).all()}
+    wanted = [("coordinator", "Insurance desk")] + [("doctor", d) for d in dict.fromkeys(p.doctor.split(",")[0] for p in PATIENTS)]
+    for role, name in wanted:
+        if (role, name) not in have:
+            db.add(User(role=role, name=name))
+    db.flush()
 
 
 def _new_case(db: Session, bed: str, insurer_id: str) -> Case:

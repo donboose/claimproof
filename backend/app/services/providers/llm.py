@@ -12,6 +12,8 @@ Safety guards apply whatever the provider says:
 
 from __future__ import annotations
 
+import contextvars
+
 import json
 import logging
 import re
@@ -397,7 +399,12 @@ def build_llm(provider: str, transport: httpx.BaseTransport | None = None) -> LL
     return _rules
 
 
+FORCE_RULES: contextvars.ContextVar[bool] = contextvars.ContextVar("force_rules", default=False)
+
+
 def get_llm() -> LLMProvider:
+    if FORCE_RULES.get():
+        return _rules  # agent v2 fell back: the model is unreachable, so v1 must not wait on it again
     s = get_settings()
     key = (s.llm_provider, s.llm_model)
     if key not in _cache:

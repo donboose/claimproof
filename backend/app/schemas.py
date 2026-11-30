@@ -86,6 +86,7 @@ class ExtractionResult(BaseModel):
 class AgentMessageIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     case_id: int | None = None
+    user_id: int | None = None
     language: Literal["auto", "en", "hi"] = "auto"
     stt_language: str | None = None
 

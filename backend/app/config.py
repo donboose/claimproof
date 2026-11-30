@@ -44,6 +44,9 @@ class Settings:
     provider_timeout_s: float = 20.0
     llm_timeout_s: float = 20.0
     llm_reasoning: str = "off"
+    agent_version: str = "v2"  # "v2": tool-calling agent when a model key is set; "v1": the intent router
+    fallback_model: str = ""  # second model on the same OpenAI-compatible endpoint, tried when the primary fails
+    agent_deadline_s: float = 15.0  # whole-turn budget for the v2 agent loop
     extra: dict = field(default_factory=dict)
 
     @property
@@ -110,6 +113,9 @@ def get_settings() -> Settings:
         data_dir=Path(_env("DATA_DIR") or root / "data"),
         llm_timeout_s=_float_env("LLM_TIMEOUT_S", 20.0),
         llm_reasoning="on" if (_env("LLM_REASONING") or "off").lower() in ("on", "true", "1") else "off",
+        agent_version="v1" if (_env("AGENT_VERSION") or "v2").lower() == "v1" else "v2",
+        fallback_model=_env("FALLBACK_MODEL"),
+        agent_deadline_s=_float_env("AGENT_DEADLINE_S", 15.0),
     )
 
 

@@ -142,11 +142,11 @@ function PatientHeader({ data }: { data: CaseDetailT }) {
     data.created_at && `Opened ${formatDate(data.created_at)}`,
   ].filter(Boolean);
   return (
-    <div className="flex items-center gap-3.5 rounded-2xl border border-line bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+    <div className="flex items-center gap-3.5 rounded-2xl border border-line bg-panel p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
       <Avatar name={data.patient_name} size={48} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white"><BedIcon size={12} /><span className="sr-only">Bed </span>{data.bed_number}</span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-50"><BedIcon size={12} /><span className="sr-only">Bed </span>{data.bed_number}</span>
           <h2 className="text-lg font-semibold tracking-tight text-slate-900">{data.patient_name ?? "Unknown patient"}</h2>
           <StatusChip status={data.status} />
         </div>
@@ -165,7 +165,7 @@ function PatientHeader({ data }: { data: CaseDetailT }) {
 function PolicyCard({ data, onCase }: { data: CaseDetailT; onCase: (c: CaseDetailT) => void }) {
   const stay = data.stay_days;
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-teal-500 p-4 text-white shadow-lg shadow-indigo-900/20">
+    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-teal-500 p-4 text-white shadow-lg shadow-indigo-500/20">
       <div className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10" />
       <div className="pointer-events-none absolute -bottom-16 right-10 h-40 w-40 rounded-full bg-white/5" />
       <div className="relative flex items-start justify-between">
@@ -190,7 +190,7 @@ function PolicyCard({ data, onCase }: { data: CaseDetailT; onCase: (c: CaseDetai
           <div className="truncate text-sm font-semibold">{data.patient_name?.split(" ")[0] ?? "—"}</div>
         </div>
       </div>
-      {!data.format && <div className="relative mt-3 rounded-lg bg-white/95 px-2 py-1.5"><InsurerPicker caseId={data.id} onCase={onCase} /></div>}
+      {!data.format && <div className="relative mt-3 rounded-lg bg-panel/95 px-2 py-1.5"><InsurerPicker caseId={data.id} onCase={onCase} /></div>}
     </div>
   );
 }
@@ -208,14 +208,14 @@ function ClaimPipeline({ data }: { data: CaseDetailT }) {
   ];
   const current = steps.findIndex((s) => !s.done);
   return (
-    <ol className="grid grid-cols-6 gap-1 rounded-2xl border border-line bg-white px-3 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]" aria-label="Claim stages">
+    <ol className="grid grid-cols-6 gap-1 rounded-2xl border border-line bg-panel px-3 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]" aria-label="Claim stages">
       {steps.map((s, i) => (
         <li key={s.label} className="relative flex flex-col items-center text-center">
           {i > 0 && <span className={cx("absolute right-1/2 top-3 h-0.5 w-full -translate-y-1/2", steps[i - 1].done && (s.done || i === current) ? "bg-teal-500" : "bg-slate-200")} />}
           <span
             className={cx(
-              "relative z-10 flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold ring-4 ring-white",
-              s.done ? "bg-teal-500 text-white" : i === current ? "bg-white text-teal-700 ring-teal-100 outline-2 outline-teal-500" : "bg-slate-100 text-slate-400",
+              "relative z-10 flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold ring-4 ring-panel",
+              s.done ? "bg-teal-500 text-white" : i === current ? "bg-panel text-teal-700 ring-teal-100 outline-2 outline-teal-500" : "bg-slate-100 text-slate-400",
             )}
           >
             {s.done ? <CheckIcon size={13} /> : i + 1}
@@ -235,7 +235,7 @@ function InsurerPicker({ caseId, onCase }: { caseId: number; onCase: (c: CaseDet
   return (
     <label className="flex items-center gap-1.5 text-xs text-slate-500">
       Insurer:
-      <select className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs text-slate-700" defaultValue="" onChange={(e) => e.target.value && api.setInsurer(caseId, e.target.value).then(onCase)}>
+      <select className="rounded border border-slate-300 bg-panel px-1.5 py-0.5 text-xs text-slate-700" defaultValue="" onChange={(e) => e.target.value && api.setInsurer(caseId, e.target.value).then(onCase)}>
         <option value="">Say it, or choose…</option>
         {formats.map((f) => (
           <option key={f.id} value={f.id}>{f.name}</option>

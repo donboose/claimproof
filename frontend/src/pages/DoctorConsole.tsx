@@ -197,8 +197,8 @@ export function DoctorConsole() {
   );
 
   const requestCard = active ? (
-    <article className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]" data-testid={agentV2 ? "doctor-card" : undefined}>
-      <div className={cx("relative overflow-hidden px-4 py-3.5 text-white", active.status === "confirmed" ? "bg-gradient-to-br from-emerald-600 to-teal-600" : "bg-gradient-to-br from-teal-600 via-cyan-700 to-indigo-700")}>
+    <article className="overflow-hidden rounded-2xl border border-line bg-panel shadow-[0_1px_2px_rgba(15,23,42,0.04)]" data-testid={agentV2 ? "doctor-card" : undefined}>
+      <div className={cx("relative overflow-hidden px-4 py-3.5 text-white", active.status === "confirmed" ? "bg-gradient-to-br from-emerald-600 to-teal-600" : "bg-gradient-to-br from-teal-600 via-cyan-600 to-indigo-600")}>
         <div className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10" />
         <div className="relative flex items-center gap-3">
           <span className={cx("flex h-10 w-10 items-center justify-center rounded-full bg-white/15", !inCall && active.status === "pending" && "animate-orb-pulse")}><PhoneIcon size={19} /></span>
@@ -264,7 +264,7 @@ export function DoctorConsole() {
     <div className="flex h-screen flex-col bg-canvas text-slate-800">
       <TopBar active="doctor" status={status}>
         {agentV2 && doctors.length > 0 && (
-          <label className="flex items-center gap-2 rounded-lg bg-white/[0.04] py-0.5 pl-2 pr-1 ring-1 ring-white/10">
+          <label className="flex items-center gap-2 rounded-lg bg-slate-50 py-0.5 pl-2 pr-1 ring-1 ring-slate-200">
             <span className="text-[10px] uppercase tracking-wider text-slate-500">Signed in</span>
             <select value={doctorId ?? ""} onChange={(e) => pickDoctor(Number(e.target.value))} aria-label="Signed in as" className="rounded-md bg-transparent py-1 text-[12.5px] font-medium text-white focus:outline-none [&>option]:text-slate-900" data-testid="doctor-picker">
               {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -275,7 +275,7 @@ export function DoctorConsole() {
       </TopBar>
       <div className="grid min-h-0 flex-1 grid-cols-[290px_minmax(420px,1fr)_minmax(380px,0.9fr)] gap-3 p-3" data-testid={agentV2 ? undefined : "doctor-card"}>
         <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
-          <div className="rounded-2xl border border-line bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div className="rounded-2xl border border-line bg-panel p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
             <div className="flex items-center gap-3">
               <Avatar name={me?.name ?? "Doctor"} size={44} />
               <div className="min-w-0">
@@ -301,9 +301,9 @@ export function DoctorConsole() {
             <ul className="flex flex-col gap-1.5">
               {open.map((q) => (
                 <li key={q.id}>
-                  <button onClick={() => pick(q)} className={cx("w-full rounded-xl border bg-white px-3 py-2.5 text-left transition-all", active?.id === q.id ? "border-teal-500 shadow-[0_0_0_3px_rgba(20,184,166,0.15)]" : "border-line hover:border-slate-300")}>
+                  <button onClick={() => pick(q)} className={cx("w-full rounded-xl border bg-panel px-3 py-2.5 text-left transition-all", active?.id === q.id ? "border-teal-500 shadow-[0_0_0_3px_rgba(20,184,166,0.15)]" : "border-line hover:border-slate-300")}>
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded bg-slate-900 px-1.5 py-px font-mono text-[10.5px] font-semibold text-white"><span className="sr-only">Bed </span>{q.case?.bed_number}</span>
+                      <span className="rounded bg-slate-900 px-1.5 py-px font-mono text-[10.5px] font-semibold text-slate-50"><span className="sr-only">Bed </span>{q.case?.bed_number}</span>
                       <span className="truncate text-[13px] font-semibold text-slate-900">{q.case?.patient_name}</span>
                     </div>
                     <div className="mt-0.5 truncate text-[11.5px] text-slate-500">{q.case?.diagnosis?.replace(" (provisional)", "").replace(/^\?\s*/, "")}</div>
@@ -320,7 +320,7 @@ export function DoctorConsole() {
           {recent.length > 0 && (
             <div>
               <div className="px-1 pb-1.5"><Eyebrow>Recently confirmed</Eyebrow></div>
-              <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-xl border border-line bg-white">
+              <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-xl border border-line bg-panel">
                 {recent.map((q) => (
                   <li key={q.id} className="flex items-center gap-2 px-3 py-2 text-[12px]">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -335,32 +335,32 @@ export function DoctorConsole() {
           {others.length > 0 && <span className="sr-only">{others.length} other requests</span>}
         </aside>
 
-        <main className="agent-grid dark-scroll flex min-h-0 flex-col overflow-hidden rounded-2xl bg-ink-900 ring-1 ring-ink-700" data-testid={agentV2 ? "doctor-assistant" : undefined}>
-          <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-2.5">
+        <main className="agent-grid dark-scroll flex min-h-0 flex-col overflow-hidden rounded-2xl bg-panel ring-1 ring-line" data-testid={agentV2 ? "doctor-assistant" : undefined}>
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
             <div className="flex items-center gap-2">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-indigo-500 text-white"><SparkIcon size={15} /></span>
               <div className="leading-tight">
-                <div className="text-[13px] font-semibold text-white">Ward copilot</div>
+                <div className="text-[13px] font-semibold text-slate-900">Ward copilot</div>
                 <div className="text-[10.5px] text-slate-500">{agentV2 ? "Hands-free · nothing saved without your yes" : "Voice call · nothing saved without your yes"}</div>
               </div>
             </div>
             <AgentStatus phase={phase} />
           </div>
-          <div className="flex flex-col items-center gap-2 border-b border-white/[0.07] px-5 py-4">
+          <div className="flex flex-col items-center gap-2 border-b border-slate-100 px-5 py-4">
             <VoiceButton size="md" phase={sending && voice.phase === "idle" ? "processing" : voice.phase} disabled={!voice.support.stt} onStart={voice.startListening} onStop={voice.stopListening} onBargeIn={voice.cancelSpeech} />
             <VoiceSupportBanner reason={voice.support.reason} dark />
             {agentV2 && <p className="max-w-md text-center text-[11.5px] text-slate-500">“What's pending?” · “next” · answer in Hindi or English · “for 204 it's two days” · “add a note…” · “tell the desk…” · “later”</p>}
           </div>
           <section className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{stream}</section>
-          {agentV2 && <div className="border-t border-white/[0.07] px-4 py-2.5"><CommandsPanel userId={doctorId} example="save that as my round" onRun={(t) => void answer(t, false)} /></div>}
+          {agentV2 && <div className="border-t border-slate-100 px-4 py-2.5"><CommandsPanel userId={doctorId} example="save that as my round" onRun={(t) => void answer(t, false)} /></div>}
           {!agentV2 && active && (
-            <div className="flex justify-center gap-2 border-t border-white/[0.07] px-4 py-2.5">
+            <div className="flex justify-center gap-2 border-t border-slate-100 px-4 py-2.5">
               {awaitingYes && <Button variant="agent" onClick={() => void answer("Haan, sahi hai", false)} disabled={sending}>Haan, sahi hai</Button>}
               {active.status !== "confirmed" && <Button variant="agent" onClick={() => void answer("Skip, baad mein", false)} disabled={sending}>Skip / baad mein</Button>}
             </div>
           )}
-          <form onSubmit={(e) => { e.preventDefault(); const t = typed; setTyped(""); void answer(t, false); }} className="flex gap-2 border-t border-white/[0.07] bg-ink-950/40 px-3 py-3">
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type instead…" aria-label={agentV2 ? "Type to ClaimProof" : "Type the doctor's answer"} className="flex-1 rounded-xl bg-white/[0.05] px-3.5 py-2 text-sm text-white ring-1 ring-inset ring-white/10 placeholder:text-slate-500 focus:outline-none focus:ring-teal-400/60" data-testid={agentV2 ? "doctor-agent-input" : "doctor-input"} />
+          <form onSubmit={(e) => { e.preventDefault(); const t = typed; setTyped(""); void answer(t, false); }} className="flex gap-2 border-t border-slate-100 bg-slate-50/70 px-3 py-3">
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type instead…" aria-label={agentV2 ? "Type to ClaimProof" : "Type the doctor's answer"} className="flex-1 rounded-xl bg-slate-50 px-3.5 py-2 text-sm text-white ring-1 ring-inset ring-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-teal-400/60" data-testid={agentV2 ? "doctor-agent-input" : "doctor-input"} />
             <button type="submit" disabled={!typed.trim() || sending} aria-label="Send" className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-teal-400 to-indigo-500 text-white transition-opacity disabled:opacity-30">
               <SendIcon size={16} />
             </button>

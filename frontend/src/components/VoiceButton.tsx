@@ -71,7 +71,7 @@ export function VoiceButton({ phase, disabled, onStart, onStop, onBargeIn, size 
         )}
         <span className={cx("absolute rounded-full bg-gradient-to-tr opacity-60 blur-xl", tone, phase === "idle" ? "animate-orb-pulse" : "")} style={{ width: dim * 0.95, height: dim * 0.95 }} />
         <span className={cx("absolute rounded-full bg-[conic-gradient(from_0deg,rgba(45,212,191,0.9),rgba(124,92,255,0.9),rgba(244,63,94,0.6),rgba(45,212,191,0.9))] p-[2px]", phase === "processing" ? "animate-orb-spin" : "animate-[orb-spin_14s_linear_infinite]")} style={{ width: dim + 6, height: dim + 6 }}>
-          <span className="block h-full w-full rounded-full bg-ink-950" />
+          <span className="block h-full w-full rounded-full bg-panel" />
         </span>
         <button
           type="button"
@@ -91,8 +91,8 @@ export function VoiceButton({ phase, disabled, onStart, onStop, onBargeIn, size 
       </div>
       {size !== "sm" && (
         <div className="text-center">
-          <p className={cx("text-sm font-medium", phase === "processing" ? "shimmer-text" : phase === "listening" ? "text-rose-300" : "text-slate-200")}>{LABEL[phase]}</p>
-          {spacebar && !disabled && <p className="mt-0.5 text-[11px] text-slate-500">or hold <kbd className="rounded border border-white/15 bg-white/5 px-1 font-sans text-slate-400">Space</kbd> to talk</p>}
+          <p className={cx("text-sm font-medium", phase === "processing" ? "shimmer-text" : phase === "listening" ? "text-rose-600" : "text-slate-700")}>{LABEL[phase]}</p>
+          {spacebar && !disabled && <p className="mt-0.5 text-[11px] text-slate-500">or hold <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-sans text-slate-400">Space</kbd> to talk</p>}
         </div>
       )}
     </div>

@@ -14,7 +14,7 @@ export function AuditLog({ caseId, version }: { caseId: number; version: string 
   }, [caseId, version]);
   if (!rows.length) return <EmptyState>No audit entries yet.</EmptyState>;
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+    <div className="overflow-hidden rounded-2xl border border-line bg-panel shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
       <table className="w-full text-xs">
         <thead className="bg-slate-50 text-left text-[10.5px] uppercase tracking-wider text-slate-500">
           <tr>

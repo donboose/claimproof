@@ -28,7 +28,7 @@ export function StatusChip({ status, className }: { status: string; className?: 
 }
 
 const VERIFY: Record<VerificationStatus, { label: string; cls: string; dot: string }> = {
-  missing: { label: "Missing", cls: "text-slate-500 ring-slate-300 bg-white", dot: "bg-transparent ring-1 ring-slate-400" },
+  missing: { label: "Missing", cls: "text-slate-500 ring-slate-300 bg-panel", dot: "bg-transparent ring-1 ring-slate-400" },
   extracted_unverified: { label: "Unverified", cls: "text-amber-800 ring-amber-200 bg-amber-50", dot: "bg-amber-500" },
   stated_unverified: { label: "Stated · unverified", cls: "text-amber-800 ring-amber-200 bg-amber-50", dot: "bg-amber-500" },
   doctor_confirmed: { label: "Doctor-confirmed", cls: "text-emerald-800 ring-emerald-200 bg-emerald-50", dot: "bg-emerald-500" },
@@ -60,11 +60,11 @@ export function SourceChip({ source }: { source: SourceType | null }) {
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "agent";
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-teal-600 text-white shadow-sm shadow-teal-900/10 hover:bg-teal-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none",
-  secondary: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 disabled:text-slate-400",
+  primary: "bg-teal-600 text-white shadow-sm shadow-teal-500/15 hover:bg-teal-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none",
+  secondary: "bg-panel text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 disabled:text-slate-400",
   ghost: "text-slate-600 hover:bg-slate-100 disabled:text-slate-300",
-  danger: "bg-white text-rose-700 ring-1 ring-inset ring-rose-200 hover:bg-rose-50",
-  agent: "bg-white/5 text-slate-200 ring-1 ring-inset ring-white/10 hover:bg-white/10 disabled:text-slate-500",
+  danger: "bg-panel text-rose-700 ring-1 ring-inset ring-rose-200 hover:bg-rose-50",
+  agent: "bg-panel text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 disabled:text-slate-400",
 };
 
 export function Button({ variant = "secondary", className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
@@ -77,7 +77,7 @@ export function Button({ variant = "secondary", className, children, ...rest }: 
 
 export function Card({ title, icon, actions, children, className, bodyClass }: { title?: ReactNode; icon?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClass?: string }) {
   return (
-    <section className={cx("rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]", className)}>
+    <section className={cx("rounded-2xl border border-line bg-panel shadow-[0_1px_2px_rgba(15,23,42,0.04)]", className)}>
       {(title || actions) && (
         <header className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
           <h3 className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
@@ -100,12 +100,12 @@ export function Spinner({ className }: { className?: string }) {
   return <span className={cx("inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent", className)} aria-label="Loading" />;
 }
 
-export function EmptyState({ children, dark }: { children: ReactNode; dark?: boolean }) {
-  return <p className={cx("py-6 text-center text-sm", dark ? "text-slate-500" : "text-slate-400")}>{children}</p>;
+export function EmptyState({ children }: { children: ReactNode; dark?: boolean }) {
+  return <p className={cx("py-6 text-center text-sm", "text-slate-400")}>{children}</p>;
 }
 
 /** Radial progress ring; value 0..1. */
-export function Ring({ value, size = 44, stroke = 5, color = "#14b8a6", track = "#e2e8f0", children }: { value: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode }) {
+export function Ring({ value, size = 44, stroke = 5, color = "#14b8a6", track = "var(--color-slate-200)", children }: { value: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const v = Math.max(0, Math.min(1, value));

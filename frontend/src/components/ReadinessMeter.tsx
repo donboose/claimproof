@@ -11,7 +11,7 @@ export function ReadinessMeter({ r }: { r: Readiness }) {
     ...(r.disputed.length ? [{ label: "Disputed", n: r.disputed.length, dot: "bg-rose-500" }] : []),
   ];
   return (
-    <div className="flex flex-col rounded-2xl border border-line bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+    <div className="flex flex-col rounded-2xl border border-line bg-panel p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
       <div className="flex items-center gap-4">
         <Ring value={pct} size={86} stroke={8} color={r.ready ? "#10b981" : "#14b8a6"}>
           <div className="text-center leading-none">

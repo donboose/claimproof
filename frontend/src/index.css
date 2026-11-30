@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Noto Sans", "Noto Sans Devanagari", sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
@@ -12,8 +14,9 @@
   --color-ink-700: #1d2b48;
   --color-ink-600: #2a3a5c;
 
-  /* light workspace */
+  /* themeable surfaces: light values here, dark values under .dark */
   --color-canvas: #f2f5fa;
+  --color-panel: #ffffff;
   --color-line: #e3e8f1;
 
   --animate-orb-spin: orb-spin 9s linear infinite;
@@ -68,6 +71,73 @@
   }
 }
 
+/* Dark theme: one switch flips every surface. Neutrals invert; tints (50-200) become dark tints and text shades (700-900) become light, so chips keep their meaning. Accent fills (400-600) are shared by both themes. */
+.dark {
+  color-scheme: dark;
+  --color-canvas: #0a0f1c;
+  --color-panel: #111a2c;
+  --color-line: #1e2a40;
+  --color-amber-50: color-mix(in srgb, #f59e0b 13%, #111a2c);
+  --color-amber-100: color-mix(in srgb, #f59e0b 20%, #111a2c);
+  --color-amber-200: color-mix(in srgb, #f59e0b 34%, #111a2c);
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: color-mix(in srgb, #fde68a 60%, #ffffff);
+  --color-emerald-50: color-mix(in srgb, #10b981 13%, #111a2c);
+  --color-emerald-100: color-mix(in srgb, #10b981 20%, #111a2c);
+  --color-emerald-200: color-mix(in srgb, #10b981 34%, #111a2c);
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+  --color-emerald-900: color-mix(in srgb, #a7f3d0 60%, #ffffff);
+  --color-teal-50: color-mix(in srgb, #14b8a6 13%, #111a2c);
+  --color-teal-100: color-mix(in srgb, #14b8a6 20%, #111a2c);
+  --color-teal-200: color-mix(in srgb, #14b8a6 34%, #111a2c);
+  --color-teal-700: #5eead4;
+  --color-teal-800: #99f6e4;
+  --color-teal-900: color-mix(in srgb, #99f6e4 60%, #ffffff);
+  --color-sky-50: color-mix(in srgb, #0ea5e9 13%, #111a2c);
+  --color-sky-100: color-mix(in srgb, #0ea5e9 20%, #111a2c);
+  --color-sky-200: color-mix(in srgb, #0ea5e9 34%, #111a2c);
+  --color-sky-700: #7dd3fc;
+  --color-sky-800: #bae6fd;
+  --color-sky-900: color-mix(in srgb, #bae6fd 60%, #ffffff);
+  --color-rose-50: color-mix(in srgb, #f43f5e 13%, #111a2c);
+  --color-rose-100: color-mix(in srgb, #f43f5e 20%, #111a2c);
+  --color-rose-200: color-mix(in srgb, #f43f5e 34%, #111a2c);
+  --color-rose-700: #fda4af;
+  --color-rose-800: #fecdd3;
+  --color-rose-900: color-mix(in srgb, #fecdd3 60%, #ffffff);
+  --color-indigo-50: color-mix(in srgb, #6366f1 13%, #111a2c);
+  --color-indigo-100: color-mix(in srgb, #6366f1 20%, #111a2c);
+  --color-indigo-200: color-mix(in srgb, #6366f1 34%, #111a2c);
+  --color-indigo-700: #a5b4fc;
+  --color-indigo-800: #c7d2fe;
+  --color-indigo-900: color-mix(in srgb, #c7d2fe 60%, #ffffff);
+  --color-violet-50: color-mix(in srgb, #8b5cf6 13%, #111a2c);
+  --color-violet-100: color-mix(in srgb, #8b5cf6 20%, #111a2c);
+  --color-violet-200: color-mix(in srgb, #8b5cf6 34%, #111a2c);
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: #ddd6fe;
+  --color-violet-900: color-mix(in srgb, #ddd6fe 60%, #ffffff);
+  --color-cyan-50: color-mix(in srgb, #06b6d4 13%, #111a2c);
+  --color-cyan-100: color-mix(in srgb, #06b6d4 20%, #111a2c);
+  --color-cyan-200: color-mix(in srgb, #06b6d4 34%, #111a2c);
+  --color-cyan-700: #67e8f9;
+  --color-cyan-800: #a5f3fc;
+  --color-cyan-900: color-mix(in srgb, #a5f3fc 60%, #ffffff);
+  --color-slate-50: #0e1626;
+  --color-slate-100: #162034;
+  --color-slate-200: #222e45;
+  --color-slate-300: #33425c;
+  --color-slate-400: #5f6f88;
+  --color-slate-500: #8593a9;
+  --color-slate-600: #a4b1c4;
+  --color-slate-700: #c4cedc;
+  --color-slate-800: #dce3ed;
+  --color-slate-900: #edf1f7;
+  --color-slate-950: #f8fafc;
+}
+
 html,
 body,
 #root {
@@ -87,15 +157,15 @@ body {
 /* faint grid behind the agent panel */
 .agent-grid {
   background-image:
-    radial-gradient(1200px 400px at 50% -10%, rgba(124, 92, 255, 0.18), transparent 60%),
-    radial-gradient(600px 300px at 100% 110%, rgba(20, 184, 166, 0.12), transparent 60%),
-    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+    radial-gradient(900px 260px at 50% -12%, rgba(124, 92, 255, 0.1), transparent 60%),
+    radial-gradient(600px 300px at 100% 110%, rgba(20, 184, 166, 0.08), transparent 60%),
+    linear-gradient(rgba(100, 116, 139, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(100, 116, 139, 0.06) 1px, transparent 1px);
   background-size: auto, auto, 28px 28px, 28px 28px;
 }
 
 .shimmer-text {
-  background: linear-gradient(90deg, #a5b4fc 0%, #ffffff 40%, #5eead4 60%, #a5b4fc 100%);
+  background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 35%, #14b8a6 65%, #6366f1 100%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -108,7 +178,7 @@ body {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
 }
-.dark-scroll {
+.dark * {
   scrollbar-color: #2a3a5c transparent;
 }
 

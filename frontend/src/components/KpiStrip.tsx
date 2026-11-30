@@ -6,7 +6,7 @@ import { cx } from "./ui";
 
 function Tile({ icon, label, value, sub, tint, children }: { icon: ReactNode; label: string; value: ReactNode; sub?: ReactNode; tint: string; children?: ReactNode }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
       <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", tint)}>{icon}</span>
       <div className="min-w-0">
         <div className="truncate text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-500">{label}</div>
@@ -32,14 +32,14 @@ export function KpiStrip({ cases, admitted, stats }: { cases: CaseSummary[]; adm
       <Tile icon={<StethoscopeIcon size={18} />} tint="bg-sky-50 text-sky-600" label="Awaiting doctor" value={awaitingDoctor} sub="open voice questions" />
       <Tile icon={<CheckIcon size={18} />} tint="bg-teal-50 text-teal-600" label="Ready · Approved" value={<>{ready} <span className="text-slate-300">/</span> {approved}</>} sub={approvedValue ? `${formatINR(approvedValue)} approved` : "for coordinator review"} />
       <Tile icon={<CardIcon size={18} />} tint="bg-indigo-50 text-indigo-600" label="Claim value in prep" value={formatINR(pipeline)} sub="estimates, open claims" />
-      <div className="flex min-w-0 items-center gap-3 rounded-xl bg-ink-900 px-3.5 py-2.5 text-white ring-1 ring-ink-700">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-indigo-500"><SparkIcon size={18} /></span>
+      <div className="flex min-w-0 items-center gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-slate-900">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-indigo-500 text-white"><SparkIcon size={18} /></span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[10.5px] font-semibold uppercase tracking-[0.06em] text-slate-400">Agent activity</div>
+          <div className="truncate text-[10.5px] font-semibold uppercase tracking-[0.06em] text-indigo-700">Agent activity</div>
           {stats && stats.turns ? (
             <>
               <div className="tabular truncate text-lg font-semibold leading-tight">{stats.tool_calls} <span className="text-xs font-normal text-slate-400">tool calls · {((stats.p50_ms ?? 0) / 1000).toFixed(1)}s p50</span></div>
-              <div className="flex items-center gap-1 truncate text-[11px] text-slate-400"><ShieldIcon size={11} className="text-emerald-400" />{stats.guarded} held by guardrails</div>
+              <div className="flex items-center gap-1 truncate text-[11px] text-slate-400"><ShieldIcon size={11} className="text-emerald-500" />{stats.guarded} held by guardrails</div>
             </>
           ) : (
             <div className="text-sm text-slate-400">No agent turns yet</div>

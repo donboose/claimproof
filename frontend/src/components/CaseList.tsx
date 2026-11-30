@@ -19,7 +19,7 @@ function CaseCard({ c, active, onSelect }: { c: CaseSummary; active: boolean; on
       type="button"
       onClick={onSelect}
       className={cx(
-        "group relative w-full overflow-hidden rounded-xl border bg-white px-3 py-2.5 pl-4 text-left transition-all",
+        "group relative w-full overflow-hidden rounded-xl border bg-panel px-3 py-2.5 pl-4 text-left transition-all",
         active ? "border-teal-500 shadow-[0_0_0_3px_rgba(20,184,166,0.15)]" : "border-line hover:border-slate-300 hover:shadow-sm",
       )}
     >
@@ -28,7 +28,7 @@ function CaseCard({ c, active, onSelect }: { c: CaseSummary; active: boolean; on
         <Avatar name={c.patient_name} size={34} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="rounded bg-slate-900 px-1.5 py-px font-mono text-[10.5px] font-semibold text-white"><span className="sr-only">Bed </span>{c.bed_number}</span>
+            <span className="rounded bg-slate-900 px-1.5 py-px font-mono text-[10.5px] font-semibold text-slate-50"><span className="sr-only">Bed </span>{c.bed_number}</span>
             <span className="truncate text-[13px] font-semibold text-slate-900">{c.patient_name ?? "Unknown"}</span>
           </div>
           <div className="mt-0.5 truncate text-xs text-slate-600">{c.diagnosis?.replace(" (provisional)", "").replace(/^\?\s*/, "") ?? <span className="text-slate-400">No diagnosis yet</span>}</div>
@@ -62,7 +62,7 @@ export function CaseList({ cases, selected, onSelect, admitted = [], onOpen }: {
         {FILTERS.map((x) => {
           const n = cases.filter(x.match).length;
           return (
-            <button key={x.id} onClick={() => setFilter(x.id)} aria-pressed={filter === x.id} className={cx("flex-1 whitespace-nowrap rounded-md px-1 py-1 font-medium transition-colors", filter === x.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700")}>
+            <button key={x.id} onClick={() => setFilter(x.id)} aria-pressed={filter === x.id} className={cx("flex-1 whitespace-nowrap rounded-md px-1 py-1 font-medium transition-colors", filter === x.id ? "bg-panel text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700")}>
               {x.label} <span className="tabular text-slate-400">{n}</span>
             </button>
           );
@@ -82,7 +82,7 @@ export function CaseList({ cases, selected, onSelect, admitted = [], onOpen }: {
             <Eyebrow>Admitted · no claim yet</Eyebrow>
             <span className="tabular text-[11px] text-slate-400">{fresh.length}</span>
           </div>
-          <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-xl border border-line bg-white" data-testid="admitted-list">
+          <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-xl border border-line bg-panel" data-testid="admitted-list">
             {fresh.map((p) => (
               <li key={p.bed}>
                 <button type="button" title={`Say “create a cashless case for bed ${p.bed}”`} onClick={() => onOpen(p.bed)} className="group flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-teal-50/50">

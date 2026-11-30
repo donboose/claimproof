@@ -11,16 +11,16 @@ function SourceTooltip({ f }: { f: CaseFieldT }) {
   const origin =
     f.source_type === "document" ? `From ${ref.document_name ?? "document"}` : f.source_type === "doctor_voice" ? "Doctor's own words" : f.source_type === "coordinator_voice" ? "Coordinator's words" : "Typed by coordinator";
   return (
-    <div className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-80 rounded-xl border border-ink-700 bg-ink-900 p-3 text-xs text-slate-300 shadow-2xl group-hover:block">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Provenance</div>
-      <div className="mt-0.5 font-semibold text-white">{origin}</div>
-      {ref.snippet && <blockquote className="mt-1.5 border-l-2 border-teal-400 pl-2 italic text-slate-300">“{ref.snippet}”</blockquote>}
+    <div className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-80 rounded-xl border border-line bg-panel p-3 text-xs text-slate-600 shadow-2xl group-hover:block">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Provenance</div>
+      <div className="mt-0.5 font-semibold text-slate-900">{origin}</div>
+      {ref.snippet && <blockquote className="mt-1.5 border-l-2 border-teal-400 pl-2 italic text-slate-700">“{ref.snippet}”</blockquote>}
       {f.confirmed_by && (
-        <div className="mt-2 text-emerald-300">
+        <div className="mt-2 text-emerald-700">
           Confirmed by {f.confirmed_by} · {formatDateTime(f.confirmed_at)}
         </div>
       )}
-      {!f.confirmed_by && f.requires_doctor_confirmation && <div className="mt-2 text-amber-300">Needs doctor confirmation</div>}
+      {!f.confirmed_by && f.requires_doctor_confirmation && <div className="mt-2 text-amber-700">Needs doctor confirmation</div>}
       <div className="mt-1 text-slate-500">Updated {formatDateTime(f.updated_at)}</div>
     </div>
   );
@@ -78,7 +78,7 @@ export function FieldTable({ data, onCase }: { data: CaseDetailT; onCase: (c: Ca
         const filled = g.fields.filter((f) => f.value).length;
         const confirmed = g.fields.filter((f) => f.verification_status === "doctor_confirmed").length;
         return (
-        <div key={g.category} className="overflow-visible rounded-2xl border border-line bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+        <div key={g.category} className="overflow-visible rounded-2xl border border-line bg-panel shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex items-center justify-between gap-2 rounded-t-2xl border-b border-slate-100 px-4 py-2">
             <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-600">{g.label}</h4>
             <div className="flex items-center gap-2 text-[11px] text-slate-500">

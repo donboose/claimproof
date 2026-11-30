@@ -86,6 +86,7 @@ def _prepare_save(ctx: TurnCtx, a: dict[str, Any]) -> str:
     if any(c.name.lower() == name.lower() and c.user_id == ctx.user.id for c in visible(ctx)):
         raise ToolError(f"You already have a command called '{name}'. Delete it first or pick another name.")
     if a.get("instruction"):
+        a["instruction"] = str(a["instruction"]).strip().rstrip(".?!")
         return f"Save the shortcut '{name}': {a['instruction']}?"
     steps, params = (a["_steps"], a.get("_params") or []) if a.get("_steps") else _steps_from_last_turn(ctx)  # on the yes, keep what was read back
     if not steps:
@@ -96,7 +97,9 @@ def _prepare_save(ctx: TurnCtx, a: dict[str, Any]) -> str:
 
 
 def _steps_from_last_turn(ctx: TurnCtx) -> tuple[list[dict[str, Any]], list[str]]:
-    last = ctx.db.scalars(select(AgentTrace).where(AgentTrace.session_id == ctx.session.id, AgentTrace.turn_id != ctx.turn.id).order_by(AgentTrace.id.desc())).first()
+    recent = ctx.db.scalars(select(AgentTrace).where(AgentTrace.session_id == ctx.session.id, AgentTrace.turn_id != ctx.turn.id).order_by(AgentTrace.id.desc()).limit(3)).all()
+    # The most recent request that did something (skipping the user's own "save that" turns).
+    last = next((t for t in recent if any(c.get("ok") and c["tool"] in REGISTRY and REGISTRY[c["tool"]].kind != "read" and c["tool"] not in _SKIP_IN_ROUTINES for c in t.tool_calls)), None)
     if last is None:
         return [], []
     calls = [c for c in last.tool_calls if c.get("ok") and c["tool"] in REGISTRY and c["tool"] not in _SKIP_IN_ROUTINES and REGISTRY[c["tool"]].kind != "read" or (c.get("ok") and c["tool"] in ("get_patient", "get_readiness"))]

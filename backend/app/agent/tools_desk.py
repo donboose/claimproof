@@ -182,6 +182,16 @@ def create_case(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "case_id": case.id, "existing": res["existing"], "say": say, "hospital_records_on_file": unread, "next": "Offer to read the hospital records if any are on file."}
 
 
+def _amount(evidence: str, value: str) -> str:
+    """A rupee amount the user actually said: the model's number if it appears in their words, else the largest number they said (never a bed number)."""
+    said = [int(float(n.replace(",", ""))) for n in re.findall(r"\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?", nlu.words_to_digits(evidence))]
+    said = [n for n in said if n >= 500]
+    v = nlu.parse_amount(value)
+    if v and (v in said or not said):
+        return str(v)
+    return str(max(said)) if said else value
+
+
 def _normalize(key: str, value: str, evidence: str) -> str:
     """Format values the way the rules do (policy numbers, rupees, days), using the user's own words."""
     stated, _ = nlu.extract_coordinator_fields(evidence)
@@ -189,8 +199,7 @@ def _normalize(key: str, value: str, evidence: str) -> str:
     if same:
         return same.value
     if key in ("estimated_cost_total",):
-        amt = nlu.parse_amount(evidence) or nlu.parse_amount(value)
-        return str(amt) if amt else value
+        return _amount(evidence, value)
     if key == "expected_length_of_stay_days":
         d = re.sub(r"\D", "", nlu.words_to_digits(value))
         return d or value

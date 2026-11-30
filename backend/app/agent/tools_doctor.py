@@ -13,7 +13,7 @@ from ..seed.patients import BY_BED
 from ..services import case_state, documents, nlu
 from ..services.doctor_queue import _merge_duration, _readback, build_question_text, doctor_name
 from ..services.tools import ToolError
-from .core import BED, KEYS, READ, STAGED, VALUES, WRITE, TurnCtx, need_case, resolve, tool
+from .core import digits_bed, BED, KEYS, READ, STAGED, VALUES, WRITE, TurnCtx, need_case, resolve, tool
 
 DOC = ("doctor",)
 OPEN = ("pending", "answered_awaiting_confirmation", "skipped")
@@ -167,9 +167,14 @@ def next_question(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- staged writes
 
 
-@tool("answer_question", "Stage the doctor's answer to their open question (values in the doctor's own words). Nothing is saved until the doctor says yes to the readback.", {"question_id": {"type": "integer"}, "values": VALUES}, roles=DOC, kind=STAGED, required=["values"])
+@tool("answer_question", "Stage the doctor's answer to an open question of theirs (by question_id, or by bed, or the open one). Use this whenever the doctor's words answer what a question asks. Nothing is saved until the doctor says yes to the readback.", {"question_id": {"type": "integer"}, "bed": BED, "values": VALUES}, roles=DOC, kind=STAGED, required=["values"])
 def answer_question(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
-    q = ctx.db.get(DoctorQuestion, int(a["question_id"])) if a.get("question_id") else (ctx.db.get(DoctorQuestion, ctx.session.active_question_id) if ctx.session.active_question_id else None)
+    q = ctx.db.get(DoctorQuestion, int(a["question_id"])) if a.get("question_id") else None
+    bed = digits_bed(a.get("bed"))
+    if q is None and bed:
+        q = next((x for x in my_questions(ctx) if ctx.db.get(Case, x.case_id).bed_number == bed), None)  # type: ignore[union-attr]
+    if q is None and ctx.session.active_question_id:
+        q = ctx.db.get(DoctorQuestion, ctx.session.active_question_id)
     if q is None or q.status not in OPEN:
         raise ToolError("No open question is selected. Use open_question or correct_field.")
     case = ctx.db.get(Case, q.case_id)
@@ -179,7 +184,7 @@ def answer_question(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
     return _stage(ctx, q, values, merge=q.status == "answered_awaiting_confirmation")
 
 
-@tool("correct_field", "Stage a correction to any clinical field of the doctor's own patient. Saved only after the doctor's yes to the readback.", {"bed": BED, "values": VALUES}, roles=DOC, kind=STAGED, required=["values"])
+@tool("correct_field", "Stage a correction to a clinical field of the doctor's own patient that no open question asks for (otherwise use answer_question). Saved only after the doctor's yes to the readback.", {"bed": BED, "values": VALUES}, roles=DOC, kind=STAGED, required=["values"])
 def correct_field(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
     case = _own_case(ctx, a.get("bed"))
     values = _grounded_values(ctx, case, a.get("values"))

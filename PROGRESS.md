@@ -80,3 +80,17 @@
 - The agent remembers "Which bed number?": a numeric answer completes the original request, keeping what was said in the first turn; any other instruction replaces it. A stray bare number gets "Did you mean bed 204?" with a yes/no.
 - `app/tests/test_messy_input.py` covers all of this. 106 tests pass.
 - Not verified live: the LLM-first path. The free model stayed rate-limited (HTTP 429) for the whole session after earlier tests. A paid model is recommended for demos.
+
+## Model benchmark (OpenRouter, paid models, reasoning off, raw Hinglish/Devanagari input)
+9 real inputs (4 doctor, 5 coordinator) sent exactly as Sarvam transcribes them; script in `e2e/model_bench.py`. After defining the doctor fields in the prompt:
+
+| Model | Score | Median latency | Price per M tokens (in/out) |
+|---|---|---|---|
+| deepseek/deepseek-v4-flash | 9/9 | 1.4 s | $0.09 / $0.18 |
+| anthropic/claude-haiku-5.5 | 9/9 | 1.5 s | $0.10 / $0.50 |
+| google/gemini-2.5-flash-lite | 8/9 | 1.3 s | $0.10 / $0.40 |
+| nvidia/nemotron-3.5-lightning | 7/9 | 1.1 s | $0.07 / $0.20 |
+
+- Nemotron answered "yes" to "नहीं, कल शाम से नहीं, दो दिन से है।" ("no, not since yesterday, two days"); in its first run it also wrote "not explicitly stated" and "false" as clinical values. The deterministic yes-guard blocks that confirmation, but it's the least trustworthy option.
+- Gemma 3 27B broke the JSON schema. GPT-5 nano returned HTTP 400 on every call (probably rejects `temperature: 0` or the reasoning switch), so it is untested rather than bad.
+- Cost: about 1,500 tokens in and 150 out per turn, roughly half a US cent per full demo run.

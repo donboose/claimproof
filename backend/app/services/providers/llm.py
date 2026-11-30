@@ -85,7 +85,11 @@ bed_number is digits only ("bed two zero four" -> "204"). Amounts are plain rupe
 Fields only for things stated in the utterance itself; snippets must be copied from the utterance, not from earlier turns."""
 
 DOCTOR_TASK = """The treating doctor is answering a question about these fields: {keys}. Awaiting a yes/no to a readback: {awaiting}.
-Decide: "answer" (new values), "yes", "no", "correction" (changes a value), "skip" (busy / later), or "unclear".
+Decide: "answer" (new values), "yes", "no", "correction" (changes a value already given), "skip" (busy / later), or "unclear".
+Field meanings: symptom_duration = since when the symptoms started, plus how they progressed (e.g. "Since yesterday evening; pain migrated to right lower abdomen").
+medical_justification = the examination findings or reasons the doctor gives for why surgery is needed (e.g. "Rebound tenderness present, guarding present").
+past_history = known previous or pre-existing illnesses, or their explicit absence.
+Prefer the asked fields when the statement answers them. Keep negations explicit ("guarding absent"). Never write placeholders such as "not stated" or "false": leave the field out.
 JSON schema: {{"decision": ..., "values": [{{"key","value","snippet"}}]}}. Only use the listed keys or other canonical clinical keys explicitly stated."""
 
 DOCUMENT_TASK = """Extract case fields from this {doc_type} document. Only values written in the document.

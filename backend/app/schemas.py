@@ -21,6 +21,7 @@ Intent = Literal[
     "load_samples",
     "fetch_records",
     "find_patient",
+    "answer_question",
     "yes",
     "no",
     "help",
@@ -50,6 +51,17 @@ class CoordinatorPlan(BaseModel):
     tpa_query_text: str | None = None
     document_id: str | None = Field(default=None, description="Required-document id, for mark_document_attached")
     icd10_suggestion: str | None = None
+
+
+class QAResult(BaseModel):
+    """The model's answer to a question about a patient, from the patient's own facts only."""
+
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
+    found: bool = Field(description="True only if the facts answer the question")
+    answer: str = Field(default="", description="One or two spoken sentences, in the language of the question")
+    snippet: str | None = Field(default=None, description="Exact words copied from the facts that support the answer")
+    keys: list[str] = Field(default_factory=list, description="Case field keys the question is about")
 
 
 class DoctorParse(BaseModel):

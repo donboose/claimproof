@@ -198,7 +198,7 @@ def handle_message(db: Session, text: str, *, case_id: int | None = None, langua
 # ---------------------------------------------------------------- which patient
 
 # Intents that act on one patient's case; a described patient ("the one with the cancer") is resolved for these.
-_CASE_INTENTS = ("create_case", "find_patient", "check_status", "ask_doctor", "fetch_records", "load_samples", "generate_package", "approve", "provide_info", "tpa_query", "mark_document_attached")
+_CASE_INTENTS = ("answer_question", "create_case", "find_patient", "check_status", "ask_doctor", "fetch_records", "load_samples", "generate_package", "approve", "provide_info", "tpa_query", "mark_document_attached")
 
 
 def _run_plan(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case | None, reply: Reply, data: dict, changed: list[str]) -> tuple[Case | None, bool]:
@@ -219,6 +219,8 @@ def _run_plan(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case |
                     return case, True
         if plan.bed_number and plan.intent not in ("create_case", "list_pending_cases", "list_doctor_followups", "help", "unknown"):
             by_bed = tools.find_case_by_bed(db, plan.bed_number)
+            if by_bed is None and plan.intent == "answer_question":
+                return case, _answer(db, ctx, plan.bed_number, None, reply)  # answered from the register and hospital records
             if by_bed is None:
                 return case, _offer_new_case(db, plan.bed_number, reply)
             switched = case is None or by_bed.id != case.id
@@ -352,7 +354,36 @@ def _dispatch(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case |
     if intent == "find_patient":
         _status(db, case, reply, data)
         return case, False
+    if intent == "answer_question":
+        return case, _answer(db, ctx, case.bed_number, case, reply)
     return case, False
+
+
+def _answer(db: Session, ctx: ToolContext, bed: str, case: Case | None, reply: Reply) -> bool:
+    from . import patient_qa
+    from .doctor_queue import doctor_name
+
+    ans = patient_qa.answer(db, ctx.transcript, bed, case, reply.lang)
+    reply.add(ans.en, ans.hi)
+    clinical = [k for k in ans.unanswered_keys if case is not None and case.field(k) and case.field(k).requires_doctor_confirmation]  # type: ignore[union-attr]
+    if case is None or not clinical or case.status == "approved_by_coordinator":
+        return False
+    from ..models import DoctorQuestion
+
+    last = db.scalars(select(DoctorQuestion).where(DoctorQuestion.case_id == case.id).order_by(DoctorQuestion.id.desc())).first()
+    doc = doctor_name(case)
+    if last is not None and last.status == "skipped" and set(clinical) & set(last.field_keys or []):
+        prompt = f"{doc} skipped this question earlier. Shall I ask again?"
+        hi = f"{doc} ने यह सवाल पहले छोड़ दिया था। फिर से पूछूँ?"
+    elif last is not None and last.status in ("pending", "answered_awaiting_confirmation") and set(clinical) & set(last.field_keys or []):
+        reply.add(f"It's already with {doc}; I'll update you when they answer.", f"यह सवाल {doc} के पास है; जवाब आते ही बताऊँगी।")
+        return False
+    else:
+        prompt = f"Shall I ask {doc}?"
+        hi = f"क्या मैं {doc} से पूछूँ?"
+    reply.add(prompt, hi)
+    _set_pending(db, case, "contact_doctor_again", prompt, {"case_id": case.id})
+    return True
 
 
 def _fetch_records(db: Session, case: Case, reply: Reply, changed: list[str]) -> None:

@@ -60,3 +60,27 @@ def test_no_reply_asks_to_click(client):
     for r in (j["reply"], j2["reply"]):
         assert "click" not in r.lower() and "upload" not in r.lower()
     assert "fetch the records" in j2["reply"]
+
+
+def test_question_about_history_is_answered_not_a_status_dump(client):
+    j = say(client, "Does the patient in bed 112 have any diseases like hypertension?")
+    assert j["intent"] == "answer_question"
+    reply = j["reply"]
+    assert "not ready" not in reply and "fetch the records" not in reply
+    assert "Past history is not recorded for bed 112" in reply
+    assert "skipped this question earlier" in reply and j["awaiting_confirmation"]
+    j = say(client, "yes")
+    assert "contacted" in j["reply"] and "again" in j["reply"]
+
+
+def test_question_answered_from_confirmed_field(client):
+    j = say(client, "since when has the patient in bed 307 had symptoms?")
+    assert j["intent"] == "answer_question" and "6 months" in j["reply"] and "confirmed by the doctor" in j["reply"]
+
+
+def test_question_about_bed_without_case_uses_hospital_records(client):
+    j = say(client, "does the patient in bed 404 have diabetes?")
+    assert "type 2 diabetes" in j["reply"] and "not yet confirmed" in j["reply"]
+    assert "no cashless case" not in j["reply"]
+    j = say(client, "who is the doctor for bed 305?")
+    assert "Neha Kapoor" in j["reply"]

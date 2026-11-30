@@ -37,6 +37,9 @@ _INTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
         r"|\bsummary\b|\bprogress\b|tayyar hai|taiyar hai|तैयार|क्या बचा|बाकी", re.I)),
     ("create_case", re.compile(
         r"\b(?:create|new|open|start|register|banao|bana do|shuru|kholo)\b.*\b(?:case|claim|pre-?auth)\b|\bcashless case\b|\bcase (?:banao|bana do|kholo|create)\b|केस बना", re.I)),
+    ("answer_question", re.compile(
+        r"^\s*(?:does|do|did|is|was|has|have|had|what|what's|whats|when|who|whom|whose|since when|how long|how much|kya|kab se|kaun|kitna)\b.*\b(?:patient|bed|he|she|him|her|mareez|unko|usko|uska|uski)\b"
+        r"|\b(?:history|hypertension|diabet\w*|comorbid\w*|allerg\w*)\b.*\?|\?\s*$", re.I)),
     ("find_patient", re.compile(
         r"\b(?:the one|the patient|the lady|the man|the gentleman|the woman|the guy|that patient|patient|someone)\b.*\b(?:with|who|having|whose|from)\b"
         r"|\b(?:wala|wali|vala|vali|waala|waali)\b|\b(?:find|search|look up|which|where is|who is)\b.*\b(?:patient|lady|man)\b|\b(?:\w+'s) patient\b|मरीज़", re.I)),
@@ -113,6 +116,9 @@ class RuleBasedLLM:
 
     def extract_document(self, text: str, doc_type: str) -> list[ExtractedValue]:
         return extract_document_rules(text, doc_type)
+
+    def answer_question(self, question: str, facts: str, language: str = "en") -> None:
+        return None  # keyless questions are answered from the matching case fields (services/patient_qa.py)
 
 
 def _report_name(title: str) -> str:

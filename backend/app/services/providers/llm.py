@@ -23,7 +23,7 @@ from pydantic import BaseModel, ValidationError
 
 from ...config import get_settings
 from ...requirements import FIELD_CATALOG
-from ...schemas import CoordinatorPlan, DoctorParse, ExtractedValue, ExtractionResult
+from ...schemas import CoordinatorPlan, DoctorParse, ExtractedValue, ExtractionResult, QAResult
 from .. import nlu
 from .rules import RuleBasedLLM
 
@@ -40,6 +40,8 @@ class LLMProvider(Protocol):
     def parse_doctor(self, text: str, ask_keys: list[str], awaiting_confirmation: bool, context: dict | None = None) -> DoctorParse: ...
 
     def extract_document(self, text: str, doc_type: str) -> list[ExtractedValue]: ...
+
+    def answer_question(self, question: str, facts: str, language: str = "en") -> QAResult | None: ...
 
 
 class LLMError(RuntimeError):
@@ -73,13 +75,14 @@ Use the conversation so far. If the assistant just asked a question, a short rep
 Intents:
 - create_case: open a cashless case for a bed ("create a case for beds 204", "new case bed 2 0 4", "204" right after "Which bed number?")
 - provide_info: gives policy number, insurer, stay, cost, diagnosis or other case details
-- check_status: is it ready / what is missing / summary
+- check_status: is the case ready / what is missing for the pre-auth / case summary
 - ask_doctor: send the questions to the treating doctor
 - generate_package: generate / prepare the pre-auth form, PDF or package
 - approve: the coordinator approves the case
 - tpa_query: the TPA or insurer raised a query (put the query itself in tpa_query_text)
 - fetch_records: read the patient's clinical notes, reports and policy card from the hospital system ("pull the records", "get the reports", "reports nikalo", "sample documents load karo")
 - find_patient: find or switch to a patient described instead of numbered ("the one with the cancer", "Mehta's hernia patient", "kidney stone wala patient", "the old lady with the hip fracture")
+- answer_question: a question about a patient's details (history, conditions like diabetes or hypertension, diagnosis, findings, reports, doctor, policy, cost, stay), not about readiness ("does the patient in 112 have hypertension?", "since when has she had pain?", "who is the doctor for 305?")
 - list_pending_cases, list_doctor_followups, mark_document_attached (a document is attached or received; set document_id), help, unknown
 Whenever the patient is described rather than given by bed number (with any intent, e.g. "create a case for the lady with fibroids", "status of the heart patient"), set patient_query to the description and candidate_beds to EVERY matching bed from the admitted-patient list. Match by meaning across languages: cancer = carcinoma, stone/pathri = calculus, heart/dil = coronary, eye/aankh = cataract. Leave bed_number null unless a number was said.
 If the assistant just listed patients and asked which one, a reply such as "the first one", "Meena", "the breast one" or "305" is find_patient with candidate_beds = the one chosen bed.
@@ -95,6 +98,13 @@ medical_justification = the examination findings or reasons the doctor gives for
 past_history = known previous or pre-existing illnesses, or their explicit absence.
 Prefer the asked fields when the statement answers them. Keep negations explicit ("guarding absent"). Never write placeholders such as "not stated" or "false": leave the field out.
 JSON schema: {{"decision": ..., "values": [{{"key","value","snippet"}}]}}. Only use the listed keys or other canonical clinical keys explicitly stated."""
+
+QA_TASK = """The coordinator asked a question about one patient. Answer ONLY from the facts below (the case fields with their verification status, and the patient's documents).
+Never use general medical knowledge to fill gaps. If the facts do not answer the question, set found=false and say only that it is not recorded: never answer "no" or "yes" to something the record is silent on (absence of a mention is not absence of the disease).
+Read clinical shorthand: "k/c/o" = known case of, "h/o" = history of; "BP" in a question usually means hypertension.
+Answer in one or two short spoken sentences, in {language}. Do not invent sources.
+snippet: exact words copied from the facts that support the answer (null when found=false). keys: the case field keys the question is about, from: {keys}.
+JSON schema: {{"found": bool, "answer": string, "snippet": string|null, "keys": [string]}}"""
 
 DOCUMENT_TASK = """Extract case fields from this {doc_type} document. Only values written in the document.
 JSON schema: {{"values": [{{"key","value","snippet"}}]}}."""
@@ -352,6 +362,16 @@ class GuardedLLM:
         if parse.decision in ("answer", "correction") and not parse.values:
             return rules
         return parse
+
+    def answer_question(self, question: str, facts: str, language: str = "en") -> QAResult | None:
+        from ...requirements import FIELD_CATALOG
+
+        task = QA_TASK.format(keys=", ".join(FIELD_CATALOG), language="Hindi, in Devanagari script" if language == "hi" else "English")
+        res = self._ask(SYSTEM_RULES, f"{task}\n\nFacts:\n{facts[:14000]}\n\nQuestion:\n{question}", QAResult)
+        if res is None:
+            return None
+        res.keys = [k for k in res.keys if k in FIELD_CATALOG]
+        return res
 
     def extract_document(self, text: str, doc_type: str) -> list[ExtractedValue]:
         rules = self.fallback.extract_document(text, doc_type)

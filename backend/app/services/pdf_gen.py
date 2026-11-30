@@ -153,7 +153,7 @@ def preauth_form_pdf(case: Case, readiness: Readiness | None = None) -> bytes:
             value = display_value(f.key, f.value) or ("— not provided —" if spec.mandatory else "—")
             status = {"doctor_confirmed": "Doctor-confirmed", "extracted_unverified": "From document", "stated_unverified": "Stated", "missing": "Missing", "disputed": "DISPUTED"}[f.verification_status]
             if not f.requires_doctor_confirmation and f.value:
-                status = "Coordinator"
+                status = "From records" if f.source_type == "document" else "Coordinator"
             rows.append([_p(spec.label + (" *" if spec.mandatory else "")), _p(value), _p(status, SMALL)])
         story.append(KeepTogether([Paragraph(pdf_safe(section), H2), _table(rows, [58 * mm, 95 * mm, 27 * mm])]))
     story.append(Paragraph("Declarations", H2))
@@ -209,7 +209,7 @@ def appendix_pdf(case: Case) -> bytes:
                 src = "Manual entry by coordinator"
             else:
                 src = "—"
-            status = f.verification_status.replace("_", " ")
+            status = f.verification_status.replace("_", " ") if f.requires_doctor_confirmation or not f.value else "recorded (no doctor check needed)"
             when = case_state.fmt_dt(f.confirmed_at or f.updated_at) if f.value else ""
             if f.confirmed_by:
                 status += f" by {f.confirmed_by}"

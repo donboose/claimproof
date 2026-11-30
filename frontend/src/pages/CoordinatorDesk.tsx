@@ -15,8 +15,9 @@ import { CaseDetail } from "./CaseDetail";
 
 const EXAMPLES = [
   "Create a cashless case for bed 204",
+  "The one with the cancer",
+  "Fetch the records",
   "Is the case ready for pre-authorization?",
-  "Which doctors do I need to follow up with?",
   "Which cases are still pending?",
 ];
 

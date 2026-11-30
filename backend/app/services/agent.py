@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..models import Case, ConversationTurn, PendingAction, utcnow
 from ..requirements import get_format, spoken_label
 from ..schemas import AgentReply, CoordinatorPlan
-from . import case_state, nlu, tools
+from . import case_state, hospital_records, nlu, patient_search, tools
 from .providers.llm import get_llm
 from .tools import ToolContext, ToolError
 from .validation import check_readiness
@@ -106,6 +106,7 @@ def _llm_context(db: Session, case: Case | None, pending: PendingAction | None, 
         missing = ([] if r.insurer_set else ["insurer and policy number"]) + [spoken_label(k) for k in r.missing_mandatory][:8] + r.missing_documents
         summary = {"bed": case.bed_number, "patient": case.patient_name, "status": case.status, "missing": missing}
     return {
+        "patients": [e.line() for e in patient_search.roster(db)],
         "case": summary,
         "recent_turns": [{"coordinator": t.transcript, "assistant": t.agent_reply or ""} for t in reversed(turns)],
         "awaiting": pending.prompt if pending else None,
@@ -150,6 +151,8 @@ def handle_message(db: Session, text: str, *, case_id: int | None = None, langua
             case, awaiting = _dispatch(db, ctx, plan, case, reply, data, changed)
         except ToolError as exc:
             reply.add(str(exc))
+    elif pending and pending.action == "choose_patient" and yn != "no":
+        case, awaiting, intent = _choose_patient(db, ctx, pending, text, llm_context, case, reply, data, changed)
     elif pending and pending.action != "need_bed" and yn in ("yes", "no"):
         pending.resolved = True
         intent = f"confirm_{pending.action}" if yn == "yes" else "cancel"
@@ -170,14 +173,7 @@ def handle_message(db: Session, text: str, *, case_id: int | None = None, langua
 
             plan = RuleBasedLLM().parse_coordinator(text)
         intent = plan.intent
-        if plan.bed_number and intent != "create_case":
-            by_bed = tools.find_case_by_bed(db, plan.bed_number)
-            if by_bed:
-                case = by_bed
-        try:
-            case, awaiting = _dispatch(db, ctx, plan, case, reply, data, changed)
-        except ToolError as exc:
-            reply.add(str(exc))
+        case, awaiting = _run_plan(db, ctx, plan, case, reply, data, changed)
 
     if case is not None:
         turn.case_id = case.id
@@ -197,6 +193,105 @@ def handle_message(db: Session, text: str, *, case_id: int | None = None, langua
         changed_fields=changed,
         data=data,
     )
+
+
+# ---------------------------------------------------------------- which patient
+
+# Intents that act on one patient's case; a described patient ("the one with the cancer") is resolved for these.
+_CASE_INTENTS = ("create_case", "find_patient", "check_status", "ask_doctor", "fetch_records", "load_samples", "generate_package", "approve", "provide_info", "tpa_query", "mark_document_attached")
+
+
+def _run_plan(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case | None, reply: Reply, data: dict, changed: list[str]) -> tuple[Case | None, bool]:
+    """Resolve which patient the coordinator means (bed number or description), then carry out the intent."""
+    try:
+        if plan.intent in _CASE_INTENTS and not plan.bed_number:
+            described = plan.intent == "find_patient" or bool(plan.candidate_beds) or bool(plan.patient_query)
+            # Clinical details given for the open case ("the patient has appendicitis") are not a patient search.
+            if described and not (plan.intent in ("provide_info", "tpa_query", "mark_document_attached") and case is not None):
+                matches = _match_patients(db, plan, ctx.transcript)
+                if len(matches) > 1 or (len(matches) == 1 and plan.intent == "create_case"):
+                    return case, _offer_choice(db, plan, matches, reply, data, ctx.transcript)  # a new case on a guessed bed is confirmed first
+                if len(matches) == 1:
+                    plan.bed_number = matches[0].bed
+                elif plan.intent == "find_patient":
+                    what = plan.patient_query or ctx.transcript
+                    reply.add(f"I couldn't find an admitted patient matching '{what}'. You can say the bed number, the patient's name, or the diagnosis.", f"‘{what}’ से मेल खाता कोई मरीज़ नहीं मिला। बेड नंबर, नाम या बीमारी बताइए।")
+                    return case, True
+        if plan.bed_number and plan.intent not in ("create_case", "list_pending_cases", "list_doctor_followups", "help", "unknown"):
+            by_bed = tools.find_case_by_bed(db, plan.bed_number)
+            if by_bed is None:
+                return case, _offer_new_case(db, plan.bed_number, reply)
+            switched = case is None or by_bed.id != case.id
+            case = by_bed
+            if plan.intent == "find_patient":
+                entry = next((e for e in patient_search.roster(db) if e.bed == case.bed_number), None)
+                reply.add(f"Here's {entry.spoken() if entry else _bed(case)}." if switched else f"You're already on {_bed(case)}.", f"बेड {case.bed_number}: {case.patient_name or ''}।")
+        return _dispatch(db, ctx, plan, case, reply, data, changed)
+    except ToolError as exc:
+        reply.add(str(exc))
+        return case, False
+
+
+def _match_patients(db: Session, plan: CoordinatorPlan, transcript: str) -> list[patient_search.Entry]:
+    entries = patient_search.roster(db)
+    by_bed = {e.bed: e for e in entries}
+    picked = [by_bed[b] for b in dict.fromkeys(plan.candidate_beds) if b in by_bed]  # the model's picks, checked against the register
+    if picked:
+        return picked
+    return patient_search.search(entries, plan.patient_query or transcript)
+
+
+def _offer_choice(db: Session, plan: CoordinatorPlan, matches: list[patient_search.Entry], reply: Reply, data: dict, transcript: str) -> bool:
+    data["candidates"] = [{"bed": e.bed, "name": e.name, "age": e.age, "gender": e.gender, "diagnosis": e.diagnosis, "case_id": e.case_id} for e in matches]
+    if len(matches) == 1:
+        prompt = f"Do you mean {matches[0].spoken()}? Say yes and I'll go ahead."
+        reply.add(prompt, f"क्या आपका मतलब बेड {matches[0].bed}, {matches[0].name} है? हाँ बोलिए।")
+    shown = matches[:5]
+    listing = "; ".join(f"{i + 1}, {e.spoken()}" for i, e in enumerate(shown))
+    more = f" and {len(matches) - 5} more" if len(matches) > 5 else ""
+    if len(matches) > 1:
+        prompt = f"I found {len(matches)} patients: {listing}{more}. Which one?"
+        reply.add(prompt, f"{len(matches)} मरीज़ मिले: " + "; ".join(f"{i + 1}, बेड {e.bed}, {e.name}" for i, e in enumerate(shown)) + "। कौन सा?")
+    payload = plan.model_dump()
+    payload["candidate_beds"], payload["patient_query"] = [], None
+    _set_pending(db, None, "choose_patient", prompt, {"beds": [e.bed for e in matches], "plan": payload, "text": transcript})
+    return True
+
+
+def _offer_new_case(db: Session, bed: str, reply: Reply) -> bool:
+    entry = next((e for e in patient_search.roster(db) if e.bed == bed), None)
+    who = f"Bed {bed} is " + entry.spoken().split(", ", 1)[1] + "." if entry else f"Bed {bed} isn't in the admission register."
+    prompt = f"{who} There's no cashless case yet. Shall I create one?"
+    reply.add(prompt, f"बेड {bed}{', ' + entry.name if entry else ''} का अभी कोई कैशलेस केस नहीं है। बना दूँ?")
+    _set_pending(db, None, "create_case_for_bed", prompt, {"bed": bed})
+    return True
+
+
+def _choose_patient(db: Session, ctx: ToolContext, pending: PendingAction, text: str, llm_context: dict, case: Case | None, reply: Reply, data: dict, changed: list[str]) -> tuple[Case | None, bool, str]:
+    """The answer to "I found 2 patients … Which one?": by order, bed, name or a detail; anything else is a new instruction."""
+    by_bed = {e.bed: e for e in patient_search.roster(db)}
+    cands = [by_bed[b] for b in pending.payload.get("beds", []) if b in by_bed]
+    pick = cands[0] if len(cands) == 1 and nlu.yes_no(text) == "yes" else patient_search.choose(text, cands)
+    new_plan: CoordinatorPlan | None = None
+    if pick is None:
+        new_plan = get_llm().parse_coordinator(text, llm_context)
+        chosen = {b for b in [new_plan.bed_number, *new_plan.candidate_beds] if b} & {c.bed for c in cands}
+        if len(chosen) == 1:
+            pick = by_bed[chosen.pop()]
+    pending.resolved = True
+    if pick is not None:
+        plan = CoordinatorPlan.model_validate(pending.payload.get("plan") or {"intent": "find_patient"})
+        plan.bed_number = pick.bed
+        ctx.transcript = f"{pending.payload.get('text', '')} {text}".strip()  # values stated in the original request stay grounded
+        case, awaiting = _run_plan(db, ctx, plan, case, reply, data, changed)
+        return case, awaiting, plan.intent
+    if new_plan is not None and new_plan.intent not in ("find_patient", "unknown", "help"):
+        case, awaiting = _run_plan(db, ctx, new_plan, case, reply, data, changed)
+        return case, awaiting, new_plan.intent
+    prompt = "Sorry, which one? Say the bed number or the patient's name."
+    reply.add(prompt, "माफ़ कीजिए, कौन सा? बेड नंबर या नाम बताइए।")
+    _set_pending(db, None, "choose_patient", prompt, pending.payload)
+    return case, True, "find_patient"
 
 
 # ---------------------------------------------------------------- intents
@@ -251,14 +346,19 @@ def _dispatch(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case |
     if intent == "mark_document_attached":
         _mark_attached(db, ctx, case, plan, reply)
         return case, False
-    if intent == "load_samples":
-        from .samples import load_sample_documents
-
-        result = load_sample_documents(db, case)
-        reply.add(result["reply"], result.get("reply_hi"))
-        changed.extend(result["filled"])
+    if intent in ("load_samples", "fetch_records"):
+        _fetch_records(db, case, reply, changed)
+        return case, False
+    if intent == "find_patient":
+        _status(db, case, reply, data)
         return case, False
     return case, False
+
+
+def _fetch_records(db: Session, case: Case, reply: Reply, changed: list[str]) -> None:
+    result = hospital_records.fetch(db, case)
+    reply.add(result["reply"], result.get("reply_hi"))
+    changed.extend(result["filled"])
 
 
 def _create(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case | None, reply: Reply, changed: list[str]) -> tuple[Case | None, bool]:
@@ -285,6 +385,14 @@ def _create(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case | N
     if stated:
         said = _join([_say_value(k, case.field(k).value or "", "en") for k in stated])  # type: ignore[union-attr]
         reply.add(f"I've noted {said}, as stated by you; clinical details still need the doctor's confirmation.", "आपकी बताई क्लिनिकल जानकारी नोट कर ली है; इसे डॉक्टर से कन्फ़र्म करवाना होगा।")
+    if not awaiting and not result["existing"] and not case.documents:
+        records = hospital_records.not_yet_read(case)
+        if records:
+            names = _join([hospital_records.label(k) for k in records])
+            prompt = f"The hospital system has the {names} for bed {case.bed_number}. Shall I read them now?"
+            reply.add(prompt, f"हॉस्पिटल सिस्टम में बेड {case.bed_number} के {len(records)} रिकॉर्ड हैं। पढ़ लूँ?")
+            _set_pending(db, case, "fetch_records", prompt)
+            return case, True
     if not awaiting:
         _next_step(db, case, reply)
     return case, awaiting
@@ -324,10 +432,15 @@ def _apply_fields(db: Session, ctx: ToolContext, case: Case, plan: CoordinatorPl
 
 def _next_step(db: Session, case: Case, reply: Reply) -> None:
     r = check_readiness(case)
-    if not case.insurer_id:
-        reply.add("Please tell me the policy number and the insurer or TPA, and upload the clinical notes and investigation reports.", "पॉलिसी नंबर और इंश्योरर/TPA बताइए, और क्लिनिकल नोट्स व रिपोर्ट अपलोड कीजिए।")
+    unread = hospital_records.not_yet_read(case)
+    if not case.insurer_id and unread:
+        reply.add("Tell me the policy number and insurer, or say 'fetch the records' and I'll read the policy card and clinical notes from the hospital system.", "पॉलिसी नंबर और इंश्योरर बताइए, या ‘रिकॉर्ड निकालो’ बोलिए, मैं हॉस्पिटल सिस्टम से पढ़ लूँगी।")
+    elif not case.insurer_id:
+        reply.add("Please tell me the policy number and the insurer or TPA.", "पॉलिसी नंबर और इंश्योरर/TPA बताइए।")
+    elif not case.documents and unread:
+        reply.add("Next, say 'fetch the records' and I'll read the clinical notes and reports from the hospital system.", "अब ‘रिकॉर्ड निकालो’ बोलिए, मैं हॉस्पिटल सिस्टम से क्लिनिकल नोट्स और रिपोर्ट पढ़ लूँगी।")
     elif not case.documents:
-        reply.add("Next, upload the clinical notes and investigation reports, or click 'Load sample documents'.", "अब क्लिनिकल नोट्स और रिपोर्ट अपलोड कीजिए, या ‘Load sample documents’ दबाइए।")
+        reply.add("There are no records for this bed in the hospital system yet, so tell me the clinical details or ask the doctor.", "इस बेड के रिकॉर्ड सिस्टम में नहीं हैं; जानकारी बताइए या डॉक्टर से पूछिए।")
     elif r.ready:
         reply.add("The case is ready: say 'generate the pre-auth form' when you're ready.", "केस तैयार है: ‘प्री-ऑथ फ़ॉर्म बनाओ’ बोलिए।")
     elif r.missing_mandatory or r.needs_doctor_confirmation:
@@ -358,7 +471,7 @@ def _status(db: Session, case: Case, reply: Reply, data: dict) -> None:
     elif r.missing_mandatory or r.needs_doctor_confirmation:
         _next_step(db, case, reply)
     elif r.missing_documents:
-        reply.add("Upload it, or say for example 'mark the CBC report as attached' if you have the physical copy.", "अपलोड कीजिए, या ‘CBC रिपोर्ट अटैच्ड मार्क करो’ बोलिए।")
+        reply.add("When you have it, say for example 'the CBC report is attached'.", "मिल जाए तो बोलिए, जैसे ‘CBC रिपोर्ट आ गई है’।")
 
 
 def nlu_doctor(case: Case) -> str:
@@ -508,6 +621,8 @@ def _execute_pending(db: Session, ctx: ToolContext, pending: PendingAction, case
             changed.append(p["key"])
             label = spoken_label(p["key"])
             reply.add(f"Updated {label} to '{res['value']}'. It needs the doctor's confirmation again; say 'ask the doctor' to send it.", f"{label} अपडेट कर दिया। इसे फिर से डॉक्टर से कन्फ़र्म करवाना होगा।")
+        elif pending.action == "fetch_records":
+            _fetch_records(db, case, reply, changed)
         elif pending.action == "contact_doctor_again":
             res = tools.queue_doctor_question(db, ctx, case_id=case.id)
             data["doctor_question"] = res

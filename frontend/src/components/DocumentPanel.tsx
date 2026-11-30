@@ -6,7 +6,7 @@ import { CheckIcon, DocIcon, UploadIcon, XIcon } from "./icons";
 import { useToast } from "./Toasts";
 import { Button, Card, Spinner, cx } from "./ui";
 
-const SAMPLE_FOR_DOC: Record<string, string> = { cbc_report: "cbc_report", usg_report: "usg_report", clinical_notes: "clinical_note", policy_card: "policy_card" };
+const RECORD_FOR_DOC: Record<string, string> = { cbc_report: "cbc_report", usg_report: "usg_report", clinical_notes: "clinical_note", policy_card: "policy_card", id_proof: "id_proof" };
 const TYPE_LABEL: Record<string, string> = { clinical_note: "Clinical note", investigation_report: "Investigation report", policy_card: "Policy card", id_proof: "ID proof", other: "Other" };
 
 interface Props {
@@ -44,7 +44,7 @@ export function DocumentPanel({ data, onCase, onAgentText }: Props) {
         title="Documents"
         actions={
           <Button variant="primary" disabled={busy} onClick={() => run(() => api.loadSamples(data.id))} data-testid="load-samples">
-            {busy ? <Spinner /> : <DocIcon size={16} />} Load sample documents
+            {busy ? <Spinner /> : <DocIcon size={16} />} Fetch hospital records
           </Button>
         }
       >
@@ -87,8 +87,8 @@ export function DocumentPanel({ data, onCase, onAgentText }: Props) {
                   <span className="text-[11px] text-slate-500">{d.how}</span>
                 ) : (
                   <>
-                    {SAMPLE_FOR_DOC[d.id] && (
-                      <Button variant="ghost" className="!px-2 !py-0.5 text-xs" disabled={busy} onClick={() => run(() => api.loadSamples(data.id, [SAMPLE_FOR_DOC[d.id]]))}>Attach sample</Button>
+                    {RECORD_FOR_DOC[d.id] && (
+                      <Button variant="ghost" className="!px-2 !py-0.5 text-xs" disabled={busy} onClick={() => run(() => api.loadSamples(data.id, [RECORD_FOR_DOC[d.id]]))}>Fetch from HIS</Button>
                     )}
                     <Button variant="ghost" className="!px-2 !py-0.5 text-xs" disabled={busy} onClick={() => run(() => api.markAttached(data.id, d.id))}>Mark attached</Button>
                   </>

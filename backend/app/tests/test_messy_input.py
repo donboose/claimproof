@@ -30,13 +30,21 @@ def test_bare_number(text, num):
 
 
 def test_follow_up_bed_answer_completes_the_request(client):
-    j = say(client, "create a cashless case, patient has acute appendicitis")
+    j = say(client, "create a cashless case, patient has dengue")
     assert "Which bed number" in j["reply"] and j["awaiting_confirmation"]  # mic reopens for the answer
     j = say(client, "204")
     assert j["intent"] == "create_case" and j["case_id"]
     f = fields(client, j["case_id"])
     assert f["patient_name"]["value"] == "Ramesh Kumar"
-    assert f["provisional_diagnosis"]["value"].lower().startswith("acute appendicitis")  # kept from the first turn
+    assert f["provisional_diagnosis"]["value"].lower().startswith("dengue")  # kept from the first turn
+
+
+def test_described_patient_new_case_is_confirmed_first(client):
+    j = say(client, "create a cashless case, patient has acute appendicitis")
+    assert "Do you mean bed 204, Ramesh Kumar" in j["reply"] and j["awaiting_confirmation"] and not j["case_id"]
+    j = say(client, "yes")
+    assert j["intent"] == "create_case" and j["case_id"]
+    assert fields(client, j["case_id"])["provisional_diagnosis"]["value"].lower().startswith("acute appendicitis")
 
 
 def test_follow_up_can_be_replaced_by_a_new_instruction(client):

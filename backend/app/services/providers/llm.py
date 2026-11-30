@@ -78,8 +78,12 @@ Intents:
 - generate_package: generate / prepare the pre-auth form, PDF or package
 - approve: the coordinator approves the case
 - tpa_query: the TPA or insurer raised a query (put the query itself in tpa_query_text)
+- fetch_records: read the patient's clinical notes, reports and policy card from the hospital system ("pull the records", "get the reports", "reports nikalo", "sample documents load karo")
+- find_patient: find or switch to a patient described instead of numbered ("the one with the cancer", "Mehta's hernia patient", "kidney stone wala patient", "the old lady with the hip fracture")
 - list_pending_cases, list_doctor_followups, mark_document_attached (a document is attached or received; set document_id), help, unknown
-JSON schema: {"intent": ..., "bed_number": string|null, "fields": [{"key","value","snippet"}], "is_correction": bool, "tpa_query_text": string|null,
+Whenever the patient is described rather than given by bed number (with any intent, e.g. "create a case for the lady with fibroids", "status of the heart patient"), set patient_query to the description and candidate_beds to EVERY matching bed from the admitted-patient list. Match by meaning across languages: cancer = carcinoma, stone/pathri = calculus, heart/dil = coronary, eye/aankh = cataract. Leave bed_number null unless a number was said.
+If the assistant just listed patients and asked which one, a reply such as "the first one", "Meena", "the breast one" or "305" is find_patient with candidate_beds = the one chosen bed.
+JSON schema: {"intent": ..., "bed_number": string|null, "patient_query": string|null, "candidate_beds": [string], "fields": [{"key","value","snippet"}], "is_correction": bool, "tpa_query_text": string|null,
 "document_id": one of [clinical_notes, usg_report, cbc_report, id_proof, policy_card] or null, "icd10_suggestion": string|null}
 bed_number is digits only ("bed two zero four" -> "204"). Amounts are plain rupee integers as strings (eighty-five thousand -> "85000"); stay is days as a string.
 Fields only for things stated in the utterance itself; snippets must be copied from the utterance, not from earlier turns."""
@@ -216,7 +220,10 @@ def _context_block(context: dict | None) -> str:
             lines.append(f"Assistant: {t['assistant']}")
     if context.get("awaiting"):
         lines.append(f"The assistant is waiting for an answer to: {context['awaiting']}")
-    return "Conversation so far:\n" + "\n".join(lines) + "\n\n"
+    out = "Conversation so far:\n" + "\n".join(lines) + "\n\n"
+    if context.get("patients"):
+        out = "Admitted patients:\n" + "\n".join(context["patients"]) + "\n\n" + out
+    return out
 
 
 def _digits_bed(value: str | None) -> str | None:
@@ -319,6 +326,9 @@ class GuardedLLM:
         else:
             plan.fields = []
         plan.bed_number = _digits_bed(plan.bed_number) or rules.bed_number
+        plan.candidate_beds = [b for b in (_digits_bed(x) for x in plan.candidate_beds) if b]
+        if plan.intent == "load_samples":
+            plan.intent = "fetch_records"
         plan.icd10_suggestion = plan.icd10_suggestion or rules.icd10_suggestion
         if plan.intent == "mark_document_attached":
             plan.document_id = plan.document_id or rules.document_id

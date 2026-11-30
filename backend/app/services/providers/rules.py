@@ -13,10 +13,13 @@ _INTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
         r"\btpa\b.*\b(?:ask|asking|asked|wants?|want|query|queried|raised|requested|requesting|needs?|ne)\b"
         r"|\b(?:insurer|insurance company)\b.*\b(?:asking|asked|wants|query|raised|requested)\b"
         r"|query (?:aayi|aaya|aa gayi|hai)|\btpa query\b|tpa ne|टीपीए", re.I)),
-    ("load_samples", re.compile(r"\b(?:load|attach|add|use)\b.*\bsample\b.*\b(?:documents?|docs?|files?|reports?)\b|sample documents? (?:load|lagao)", re.I)),
+    ("fetch_records", re.compile(r"\b(?:load|attach|add|use)\b.*\bsample\b.*\b(?:documents?|docs?|files?|reports?)\b|sample documents? (?:load|lagao)", re.I)),
     ("mark_document_attached", re.compile(
         r"\b(?:mark|marked)\b.*\battached\b|\b(?:report|card|proof|notes?)\b\s+(?:is|has been|are)?\s*(?:now\s+)?(?:attached|uploaded|received|on file|available)\b"
         r"|attach (?:kar|ho) (?:diya|gaya|gayi)|(?:report|card)\s+(?:aa gayi|mil gayi|aa gaya)", re.I)),
+    ("fetch_records", re.compile(
+        r"\b(?:fetch|pull|get|load|read|bring|import|check|open)\b.*\b(?:records?|reports?|notes|documents?|docs|files|papers|his)\b"
+        r"|\b(?:records?|reports?|documents?|papers)\b.*\b(?:nikal\w*|mangw?a\w*|la\s?do|le aao|padh\w*|dekh\w*|fetch|pull)\b|रिपोर्ट.*(?:निकाल|मंगा|पढ़)|रिकॉर्ड", re.I)),
     ("generate_package", re.compile(
         r"\b(?:generate|prepare|create|make|build|draft|produce|bana\w*|taiyar)\b.*\b(?:form|package|pdf|pre-?auth(?:ori[sz]ation)?\s*(?:form|draft|request)?|draft)\b"
         r"|\b(?:form|package|pdf)\b.*\b(?:bana\w*|taiyar|generate)\b|फॉर्म.*बना", re.I)),
@@ -34,6 +37,9 @@ _INTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
         r"|\bsummary\b|\bprogress\b|tayyar hai|taiyar hai|तैयार|क्या बचा|बाकी", re.I)),
     ("create_case", re.compile(
         r"\b(?:create|new|open|start|register|banao|bana do|shuru|kholo)\b.*\b(?:case|claim|pre-?auth)\b|\bcashless case\b|\bcase (?:banao|bana do|kholo|create)\b|केस बना", re.I)),
+    ("find_patient", re.compile(
+        r"\b(?:the one|the patient|the lady|the man|the gentleman|the woman|the guy|that patient|patient|someone)\b.*\b(?:with|who|having|whose|from)\b"
+        r"|\b(?:wala|wali|vala|vali|waala|waali)\b|\b(?:find|search|look up|which|where is|who is)\b.*\b(?:patient|lady|man)\b|\b(?:\w+'s) patient\b|मरीज़", re.I)),
     ("help", re.compile(r"^(?:hi|hello|hey|namaste|help|what can you do)\b|madad", re.I)),
 ]
 
@@ -75,6 +81,8 @@ class RuleBasedLLM:
         bed = nlu.extract_bed(text)
         if intent in ("unknown", "help") and values:
             intent = "provide_info"
+        if intent == "find_patient" and bed:
+            intent = "check_status"
         plan = CoordinatorPlan(
             intent=intent,  # type: ignore[arg-type]
             bed_number=bed,
@@ -86,6 +94,8 @@ class RuleBasedLLM:
             plan.tpa_query_text = _strip_tpa_preamble(text)
         if intent == "mark_document_attached":
             plan.document_id = match_document_id(text)
+        if not bed and intent in ("find_patient", "create_case", "check_status", "ask_doctor", "fetch_records", "generate_package", "approve"):
+            plan.patient_query = text  # the patient search ignores words that match nobody, so a plain "is it ready?" finds no one
         return plan
 
     def parse_doctor(self, text: str, ask_keys: list[str], awaiting_confirmation: bool, context: dict | None = None) -> DoctorParse:
@@ -103,6 +113,18 @@ class RuleBasedLLM:
 
     def extract_document(self, text: str, doc_type: str) -> list[ExtractedValue]:
         return extract_document_rules(text, doc_type)
+
+
+def _report_name(title: str) -> str:
+    """'ULTRASOUND ABDOMEN & PELVIS' -> 'USG abdomen'; 'CT ABDOMEN (CONTRAST)' -> 'CT abdomen (contrast)'."""
+    t = re.sub(r"\s+", " ", title).strip()
+    t = re.sub(r"^ULTRASOUND\s+", "USG ", t, flags=re.I)
+    t = re.sub(r"\s*&\s*PELVIS$", "", t, flags=re.I) if re.search(r"ABDOMEN", t, re.I) else t
+    words = t.split(" ")
+    keep = {"USG", "CT", "MRI", "KUB", "ECG", "CBC", "X-RAY", "LFT"}
+    out = [w if w.upper() in keep else w.lower() for w in words]
+    s = " ".join(out).replace("X-RAY", "X-ray")
+    return s[0].upper() + s[1:]
 
 
 def _strip_tpa_preamble(text: str) -> str:
@@ -194,29 +216,30 @@ def extract_document_rules(text: str, doc_type: str) -> list[ExtractedValue]:
         if m := _line(text, r"^\s*(?:plan|treatment plan|proposed)\s*:\s*(.+)$"):
             plan = m.group(1)
             add("proposed_treatment", plan.replace("Lap ", "Laparoscopic ").replace("GA", "general anaesthesia"), m.group(0))
-            if pm := re.search(r"((?:lap(?:aroscopic)?|open)\.?\s+\w+ectomy|\w+ectomy|\w+plasty|\w+otomy)", plan, re.I):
-                name = re.sub(r"^lap\.?\s", "Laparoscopic ", pm.group(1), flags=re.I)
-                add("procedure_name", name[0].upper() + name[1:], pm.group(1))
+            # The procedure is the first sentence of the plan, before "under <anaesthesia>": "Left modified radical mastectomy".
+            head = re.split(r"\s+under\s+|\.\s", plan, maxsplit=1)[0].strip().rstrip(".")
+            if head and len(head.split()) <= 9:
+                name = re.sub(r"^lap\.?\s", "Laparoscopic ", head, flags=re.I)
+                add("procedure_name", name[0].upper() + name[1:], head)
         if m := _line(text, r"\b(?:history|h/o|k/c/o|past history)\s*:\s*(.+)$"):
             add("past_history", m.group(1), m.group(0))
         return out
 
     if doc_type == "investigation_report":
-        is_usg = re.search(r"ultrasound|usg|sonograph", text, re.I)
         is_cbc = re.search(r"\bcbc\b|complete blood count|haemogram|hemogram", text, re.I)
-        if is_usg:
-            findings = _line(text, r"^\s*findings\s*:\s*(.+)$")
-            impression = _line(text, r"^\s*impression\s*:\s*(.+)$")
-            if findings:
-                value = "USG abdomen: " + findings.group(1).rstrip(".")
-                if impression:
-                    value += f". Impression: {impression.group(1).rstrip('.')}"
-                add("investigation_findings", value, findings.group(0))
-            elif impression:
-                add("investigation_findings", "USG abdomen impression: " + impression.group(1), impression.group(0))
-            title = _line(text, r"^.*(?:ultrasound|usg)[^\n]*report.*$")
-            if title:
-                add("investigations_done", "USG abdomen", title.group(0))
+        title = _line(text, r"^\s*([A-Z0-9][A-Z0-9 &()\-,/]*?)\s+REPORT\b.*$")
+        name = _report_name(title.group(1)) if title and not is_cbc else None
+        findings = _line(text, r"^\s*findings\s*:\s*(.+)$")
+        impression = _line(text, r"^\s*impression\s*:\s*(.+)$")
+        if name and findings:
+            value = f"{name}: " + findings.group(1).rstrip(".")
+            if impression:
+                value += f". Impression: {impression.group(1).rstrip('.')}"
+            add("investigation_findings", value, findings.group(0))
+        elif name and impression:
+            add("investigation_findings", f"{name} impression: " + impression.group(1), impression.group(0))
+        if name and title:
+            add("investigations_done", name, title.group(0))
         if is_cbc:
             parts, snippets = [], []
             for pattern, label in [(r"total wbc count\s*:\s*([\d,]+\s*/cumm(?:\s*\(H\))?)", "Total WBC"), (r"neutrophils\s*:\s*([\d.]+\s*%(?:\s*\(H\))?)", "Neutrophils"), (r"ha?emoglobin\s*:\s*([\d.]+\s*g/dl)", "Hb")]:

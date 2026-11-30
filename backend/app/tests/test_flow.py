@@ -39,7 +39,7 @@ def test_demo_flow_steps_1_to_11(client):
     assert f["patient_name"]["value"] == "Ramesh Kumar"
     assert f["provisional_diagnosis"]["source_type"] == "coordinator_voice"
     assert f["provisional_diagnosis"]["verification_status"] == "stated_unverified"
-    assert "policy number" in j["reply"].lower()
+    assert j["awaiting_confirmation"] and "hospital system has the clinical note" in j["reply"].lower()
 
     # 2. policy, insurer, stay, estimate
     j = say(client, "Policy number SUR HLT 2026 004512, Suraksha Insurance. Expected stay three days, estimate around eighty-five thousand.", cid)
@@ -50,8 +50,9 @@ def test_demo_flow_steps_1_to_11(client):
     assert "please confirm the insurer" not in j["reply"]
     assert client.get(f"/api/cases/{cid}").json()["insurer_id"] == "suraksha_insurance"
 
-    # 3. sample documents -> extraction with snippets
-    r = client.post(f"/api/cases/{cid}/documents/samples", json={}).json()
+    # 3. the hospital records, by voice -> extraction with snippets
+    r = say(client, "Fetch the records.", cid)
+    assert r["intent"] == "fetch_records"
     f = fields(client, cid)
     for key in ("clinical_findings", "investigation_findings", "proposed_treatment"):
         assert f[key]["source_type"] == "document" and f[key]["source_ref"]["snippet"]

@@ -66,7 +66,7 @@ def classify(filename: str, text: str) -> str:
     hay = f"{filename}\n{text[:1500]}".lower()
     if re.search(r"policy (?:number|no)|e-card|member id|health card|tpa card", hay):
         return "policy_card"
-    if re.search(r"ultrasound|\busg\b|sonograph|radiology|complete blood count|\bcbc\b|haemogram|hemogram|pathology|x-ray|\bct\b|\bmri\b", hay):
+    if re.search(r"ultrasound|\busg\b|sonograph|radiology|complete blood count|\bcbc\b|haemogram|hemogram|pathology|x-ray|\bct\b|\bmri\b|angiograph|biometry|biopsy|echocardiograph|endoscopy", hay):
         if not re.search(r"\bc/o\b|o/e:|clinical note", hay):
             return "investigation_report"
     if re.search(r"\bc/o\b|o/e|clinical note|progress note|case sheet|imp:|plan:", hay):
@@ -94,7 +94,8 @@ def _can_overwrite(current_source: str | None, status: str) -> bool:
     return current_source == "coordinator_voice"
 
 
-def attach_document(db: Session, case: Case, filename: str, content: bytes, content_type: str = "text/plain", *, actor: str = "coordinator") -> DocumentResult:
+def attach_document(db: Session, case: Case, filename: str, content: bytes, content_type: str = "text/plain", *, actor: str = "coordinator", extracted: list | None = None) -> DocumentResult:
+    """Store and read one document. `extracted` lets a caller pass values it already pulled from the text (e.g. several documents read in parallel)."""
     if len(content) > MAX_BYTES:
         raise case_state.CaseStateError("File is larger than 8 MB.")
     text, note = extract_text(filename, content, content_type)
@@ -106,7 +107,7 @@ def attach_document(db: Session, case: Case, filename: str, content: bytes, cont
     result = DocumentResult(document=doc, note=note)
     if not text.strip():
         return result
-    for ev in extract_fields(text, doc_type):
+    for ev in extracted if extracted is not None else extract_fields(text, doc_type):
         if ev.key not in {f.key for f in case.fields}:
             continue
         if not nlu.ground(ev.snippet, text):
@@ -123,5 +124,11 @@ def attach_document(db: Session, case: Case, filename: str, content: bytes, cont
         ref = {"document_id": doc.id, "document_name": filename, "snippet": ev.snippet}
         case_state.set_field(db, case, ev.key, ev.value, source_type="document", source_ref=ref, actor="system")
         result.filled.append(ev.key)
+    if not case.insurer_id and case.field("insurer_name") and case.field("insurer_name").value:  # type: ignore[union-attr]
+        from ..requirements import match_insurer
+
+        fmt = match_insurer(case.field("insurer_name").value or "")  # type: ignore[union-attr]
+        if fmt:
+            case_state.apply_format(db, case, fmt.id, actor="system")  # the policy card decides which insurer's form to fill
     case_state.emit(db, "case_updated", case_id=case.id)
     return result

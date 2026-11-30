@@ -96,3 +96,11 @@
 - Cost: about 1,500 tokens in and 150 out per turn, roughly half a US cent per full demo run.
 
 DeepSeek variants (same benchmark): `deepseek-v4.1-flash` 9/9 at 1.2 s median (1.4 s max, the most consistent); `deepseek-v4-flash-0731` 9/9 at 1.5 s; `deepseek-v4.1-flash-1017` 9/9 at 1.6 s; `deepseek-v4-flash` 8/9 on this second run (it labelled the Hindi correction as an "answer"; the value was right). **Recommended: `deepseek/deepseek-v4.1-flash`.**
+
+## Voice-only workflow and more patients
+- Requests: "whats the point of speech if i have to click things?" and "I should be able to mention any details about the patient, like 'the one with the cancer'".
+- 13 synthetic patients with full records in a mock hospital system (`seed/patients.py`, `services/hospital_records.py`). Seeding is additive, so existing databases gain the new beds on restart.
+- No reply tells the coordinator to click or upload any more. After a case is created the agent offers to read that bed's records ("Shall I read them now?"), and "fetch the records" works at any time. Records are read in parallel (one model call's wait instead of one per document). A policy card read from the records now applies the insurer's form.
+- Patients found by description (`services/patient_search.py`): the model gets the admitted-patient roster in its context and returns `patient_query` and `candidate_beds`, which are checked against the register. Several matches are listed and chosen by order, name, bed or detail. A bed with no case gets an offer to create one. A new case on a bed guessed from a description is confirmed first. Keyless fallback: keyword search with lay and Hinglish synonyms (cancer → carcinoma, pathri → calculus, dil → coronary, aankh → cataract), gender and age cues.
+- The keyless extractor now reads CT, MRI, X-ray, angiography, biopsy and biometry reports, names the procedure from the plan ("Left modified radical mastectomy"), and no longer labels pelvis/KUB ultrasounds "USG abdomen".
+- Tests: `app/tests/test_patients.py` (description search, choice by order, name and detail, offer to create, records by voice, no "click"/"upload" in replies). 113 pass.

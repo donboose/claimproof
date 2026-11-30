@@ -16,6 +16,11 @@ Then open http://localhost:3000 in Chrome or Edge and allow the microphone. Open
 
 Tap the mic button, or hold **Space**, to talk. Every screen also has a "Type instead…" box. If you run an older build and the schema has changed, reset the database once with `docker compose down -v`.
 
+## Everything by voice
+- **Find a patient by anything you remember:** "the one with the cancer", "kidney stone wala patient", "Dr. Rane ke patients", "the old lady who broke her hip", "दिल वाला मरीज़". One match opens that patient; several are read out ("1, bed 305, Meena Shah… 2, bed 404, Suresh Iyer…") and you answer "the first one", "Meena", "the breast one" or "305". With a key, the model matches by meaning against the admitted-patient list, and its picks are checked against the register. Without a key, a keyword search with medical synonyms does the same. A new case for a patient found by description is confirmed first ("Do you mean bed 309, Anjali Deshmukh…?").
+- **Hospital records without uploads:** after a case is created, the agent offers to read that bed's clinical note, reports and policy card from the mock hospital system (HIS); "fetch the records" or "reports nikalo" does it at any time. The policy card also sets the insurer's form. Upload and the on-screen buttons remain only as fallbacks.
+- **13 synthetic admitted patients** (`backend/app/seed/patients.py`): appendicitis (the scripted demo, bed 204), gallstones, ovarian cyst, breast and stomach cancer, ureteric stone, hip fracture, triple-vessel heart disease, fibroids, ACL tear, cataracts and hernia, across two mock insurers. Each has a clinical note, an investigation report (USG, CT, MRI, X-ray, angiography, biopsy or biometry), a CBC and a policy card, all fictional.
+
 ## Demo mode vs. keyed mode
 
 | | Demo mode (no keys, the default) | Keyed mode (optional, via `.env`) |

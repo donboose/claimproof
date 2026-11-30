@@ -10,10 +10,10 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import Case, Document
 from ..seed.demo import DEFAULT_SAMPLE_SET, SAMPLE_DOCUMENTS, sample_text
-from ..services import case_state, documents
+from ..services import case_state, documents, hospital_records
 from ..services.case_state import CaseStateError
 from ..services.pdf_gen import text_to_pdf
-from ..services.samples import load_sample_documents, record_system_turn, upload_summary
+from ..services.samples import record_system_turn, upload_summary
 from .serializers import case_detail
 
 router = APIRouter(prefix="/api", tags=["documents"])
@@ -50,11 +50,11 @@ async def upload(case_id: int, files: list[UploadFile] = File(...), db: Session 
 @router.post("/cases/{case_id}/documents/samples")
 def samples(case_id: int, body: SamplesIn | None = None, db: Session = Depends(get_db)) -> dict:
     case = _case(db, case_id)
-    keys = tuple(body.keys) if body and body.keys else DEFAULT_SAMPLE_SET
-    if any(k not in SAMPLE_DOCUMENTS for k in keys):
-        raise HTTPException(400, "Unknown sample document")
-    res = load_sample_documents(db, case, keys)
-    label = "[Load sample documents]" if keys == DEFAULT_SAMPLE_SET else "[Attach sample " + ", ".join(keys).replace("_", " ") + "]"
+    keys = tuple(body.keys) if body and body.keys else None
+    if keys and any(k not in hospital_records.all_records(case.bed_number) for k in keys):
+        raise HTTPException(400, "No such record for this bed")
+    res = hospital_records.fetch(db, case, keys)
+    label = "[Fetch hospital records]" if not keys else "[Fetch " + ", ".join(hospital_records.label(k) for k in keys) + "]"
     record_system_turn(db, case, label, res["reply"])
     db.commit()
     return {"reply": res["reply"], "reply_hi": res["reply_hi"], "case": case_detail(db, case)}

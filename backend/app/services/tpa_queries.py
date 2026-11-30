@@ -125,7 +125,7 @@ def evaluate(db: Session, case: Case, q: TPAQuery, *, actor: str = "agent") -> Q
     if question:
         parts.append(f"To answer this I still need doctor-confirmed {', '.join(labels)}. I've asked {doctor_queue.doctor_name(case)} and will draft the response once they confirm.")
     if missing_docs:
-        parts.append(f"Also, the {doc_names} is not attached yet — please upload it.")
+        parts.append(f"Also, the {doc_names} is not attached yet; tell me once it's in.")
     hi = f"इस क्वेरी के जवाब के लिए डॉक्टर से {', '.join(labels)} कन्फ़र्म करवाना है। मैंने डॉक्टर से पूछ लिया है।" if question else ""
     if missing_docs:
         hi += f" {doc_names} अभी अटैच नहीं है।"

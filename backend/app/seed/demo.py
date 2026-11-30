@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Admission, Case, DoctorQuestion, utcnow
 from ..services import case_state
+from .patients import PATIENTS
 
 SEED_DIR = Path(__file__).parent
 
@@ -29,14 +30,7 @@ DEFAULT_SAMPLE_SET = ("clinical_note", "usg_report", "policy_card")
 DEMO_BED = "204"
 DEMO_DOCTOR = "Dr. Anil Mehta"
 
-ADMISSIONS = [
-    # bed, name, age, gender, ip no, days ago
-    ("204", "Ramesh Kumar", 34, "Male", "SSH/IP/2026/1187", 0),
-    ("112", "Sunita Devi", 52, "Female", "SSH/IP/2026/1162", 1),
-    ("307", "Mohammed Irfan", 41, "Male", "SSH/IP/2026/1170", 1),
-    ("118", "Lakshmi Iyer", 63, "Female", "SSH/IP/2026/1141", 3),
-    ("210", "Priya Nair", 28, "Female", "SSH/IP/2026/1190", 0),
-]
+ADMISSIONS = [(p.bed, p.name, p.age, p.gender, p.ip_number, p.days_ago) for p in PATIENTS]  # bed, name, age, gender, ip no, days ago
 
 
 def sample_text(key: str) -> str:
@@ -47,13 +41,19 @@ def sample_text(key: str) -> str:
 
 
 def seed_all(db: Session) -> bool:
-    """Seed once. Returns True when data was inserted."""
-    if db.scalar(select(func.count(Admission.id))):
-        return False
+    """Seed the demo cases once; admissions are added for any bed not yet in the register. Returns True when data was inserted."""
+    first_time = not db.scalar(select(func.count(Admission.id)))
     now = utcnow()
+    known = set(db.scalars(select(Admission.bed_number)).all())
+    added = False
     for bed, name, age, gender, ip, days in ADMISSIONS:
-        db.add(Admission(bed_number=bed, patient_name=name, age=age, gender=gender, ip_number=ip, admitted_at=now - timedelta(days=days)))
+        if bed not in known:
+            db.add(Admission(bed_number=bed, patient_name=name, age=age, gender=gender, ip_number=ip, admitted_at=now - timedelta(days=days)))
+            added = True
     db.flush()
+    if not first_time:
+        db.commit()
+        return added
     _seed_case_112(db)
     _seed_case_307(db)
     _seed_case_118(db)

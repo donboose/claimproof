@@ -1,4 +1,4 @@
-"""'Load sample documents' for the demo, plus the spoken summary after any upload."""
+"""Spoken summary after documents are read, and logging of on-screen actions in the conversation."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from ..models import Case, ConversationTurn
-from ..seed.demo import DEFAULT_SAMPLE_SET, SAMPLE_DOCUMENTS, sample_text
 from . import case_state, documents
 from ..requirements import spoken_label
 from .validation import check_readiness
@@ -56,19 +55,11 @@ def upload_summary(case: Case, results: list[documents.DocumentResult]) -> tuple
     return " ".join(en), " ".join(hi)
 
 
-def load_sample_documents(db: Session, case: Case, keys: tuple[str, ...] = DEFAULT_SAMPLE_SET) -> dict[str, Any]:
-    results = []
-    existing = {d.filename for d in case.documents}
-    for key in keys:
-        name = SAMPLE_DOCUMENTS[key]
-        if name in existing:
-            continue
-        results.append(documents.attach_document(db, case, name, sample_text(key).encode("utf-8"), "text/plain", actor="coordinator"))
-    case_state.refresh_status(db, case)
-    if not results:
-        return {"reply": "The sample documents are already attached.", "reply_hi": "सैंपल डॉक्यूमेंट पहले से अटैच हैं।", "filled": [], "documents": []}
-    en, hi = upload_summary(case, results)
-    return {"reply": en, "reply_hi": hi, "filled": [k for r in results for k in r.filled], "documents": [r.document.id for r in results]}
+def load_sample_documents(db: Session, case: Case, keys: tuple[str, ...] | None = None) -> dict[str, Any]:
+    """Kept for callers of the old name: reads the bed's records from the mock hospital system."""
+    from .hospital_records import fetch
+
+    return fetch(db, case, keys)
 
 
 def record_system_turn(db: Session, case: Case, label: str, reply: str, lang: str = "en") -> ConversationTurn:

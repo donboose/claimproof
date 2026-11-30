@@ -19,6 +19,8 @@ Intent = Literal[
     "list_doctor_followups",
     "mark_document_attached",
     "load_samples",
+    "fetch_records",
+    "find_patient",
     "yes",
     "no",
     "help",
@@ -37,8 +39,12 @@ class StatedValue(BaseModel):
 
 
 class CoordinatorPlan(BaseModel):
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
     intent: Intent
     bed_number: str | None = None
+    patient_query: str | None = Field(default=None, description="How the coordinator described the patient when no bed number was given")
+    candidate_beds: list[str] = Field(default_factory=list, description="Beds from the admitted-patient list that match patient_query")
     fields: list[StatedValue] = Field(default_factory=list)
     is_correction: bool = False
     tpa_query_text: str | None = None

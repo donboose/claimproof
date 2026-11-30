@@ -22,6 +22,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://claimproof:claimproof@db:5432/claimproof
       LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-}
+      LLM_REASONING: ${LLM_REASONING:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}

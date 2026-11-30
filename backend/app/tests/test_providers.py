@@ -144,7 +144,7 @@ def test_anthropic_and_gemini_wire_formats():
     vals = a.extract_document("Imp: Acute appendicitis", "clinical_notes")
     assert vals[0].key == "provisional_diagnosis" and seen["anth"] == ("ak", "2023-06-01", "claude-haiku-5-5")
     g = GuardedLLM(GeminiChat("gk", "gemini-2.5-flash", transport=httpx.MockTransport(gem)))
-    assert g.parse_doctor("baad mein", [], False).decision == "skip"
+    assert g.parse_doctor("hmm", [], False).decision == "skip"  # rules unclear -> the model's skip is used
     assert seen["gem"][0].endswith("/models/gemini-2.5-flash:generateContent") and seen["gem"][1] == "gk"
 
 
@@ -165,3 +165,164 @@ def test_get_llm_picks_keyed_provider(monkeypatch):
         get_settings.cache_clear()
         llmmod._cache.clear()
     assert llmmod.get_llm().name == "rules"
+
+
+# ---------- regressions found testing a live OpenRouter model ----------
+
+
+class _Trickle(httpx.SyncByteStream):
+    """A gateway that keeps the connection alive with whitespace while the model 'thinks'."""
+
+    def __init__(self, chunks: int, delay: float) -> None:
+        self.chunks, self.delay = chunks, delay
+
+    def __iter__(self):
+        import time
+
+        for _ in range(self.chunks):
+            time.sleep(self.delay)
+            yield b" "
+        yield json.dumps({"choices": [{"message": {"content": '{"intent": "help"}'}}]}).encode()
+
+
+def test_hard_deadline_covers_keepalive_trickle_and_is_not_retried():
+    import time
+
+    calls = {"n": 0}
+
+    def handler(req):
+        calls["n"] += 1
+        return httpx.Response(200, stream=_Trickle(chunks=20, delay=0.05))
+
+    g = GuardedLLM(OpenAIChat("k", "slow", timeout_s=0.3, transport=httpx.MockTransport(handler)))
+    t = time.monotonic()
+    p = g.parse_coordinator("Create a cashless case for bed 204")
+    assert time.monotonic() - t < 0.8 and calls["n"] == 1
+    assert g.last_used == "rules" and p.intent == "create_case"
+
+
+def test_fast_trickle_within_deadline_still_succeeds():
+    g = GuardedLLM(OpenAIChat("k", "ok", timeout_s=2, transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=_Trickle(3, 0.01)))))
+    assert g.parse_coordinator("hello").intent == "help" and g.last_used == "openai"
+
+
+def test_llm_structured_values_use_rules_normalization():
+    plan = {"intent": "provide_info", "fields": [
+        {"key": "policy_number", "value": "SUR HLT 2026 004512", "snippet": "SUR HLT 2026 004512"},
+        {"key": "insurer_name", "value": "Suraksha Insurance", "snippet": "Suraksha Insurance"},
+        {"key": "estimated_cost_total", "value": "85,000", "snippet": "eighty-five thousand"},
+    ]}
+    g = GuardedLLM(OpenAIChat("k", "m", transport=_openai_reply(plan)))
+    got = {f.key: f.value for f in g.parse_coordinator("Policy number SUR HLT 2026 004512, Suraksha Insurance. Expected stay three days, estimate around eighty-five thousand.").fields}
+    assert got["policy_number"] == "SUR-HLT-2026-004512" and got["insurer_name"] == "Suraksha Insurance (mock)"
+    assert got["estimated_cost_total"] == "85000" and got["expected_length_of_stay_days"] == "3"  # stay added from rules
+    g = GuardedLLM(OpenAIChat("k", "m", transport=_openai_reply({"intent": "provide_info", "fields": [{"key": "policy_number", "value": "abc 123 / 9", "snippet": "abc 123 9"}]})))
+    assert g.parse_coordinator("member id abc 123 9").fields[0].value == "ABC-123-9"
+
+
+def test_document_diagnosis_is_not_accepted_as_justification():
+    vals = {"values": [
+        {"key": "provisional_diagnosis", "value": "Acute appendicitis", "snippet": "Imp: ? Acute appendicitis"},
+        {"key": "medical_justification", "value": "Acute appendicitis", "snippet": "Imp: ? Acute appendicitis"},
+        {"key": "symptom_duration", "value": "unknown", "snippet": "c/o pain abdomen"},
+    ]}
+    g = GuardedLLM(OpenAIChat("k", "m", transport=_openai_reply(vals)))
+    keys = [v.key for v in g.extract_document("Imp: ? Acute appendicitis. c/o pain abdomen", "clinical_notes")]
+    assert "provisional_diagnosis" in keys and "medical_justification" not in keys and "symptom_duration" not in keys
+    vals = {"values": [{"key": "medical_justification", "value": "Rebound tenderness and guarding", "snippet": "rebound tenderness and guarding present"}]}
+    g = GuardedLLM(OpenAIChat("k", "m", transport=_openai_reply(vals)))
+    assert "medical_justification" in [v.key for v in g.extract_document("O/E: rebound tenderness and guarding present", "clinical_notes")]
+
+
+def test_llm_timeout_setting(monkeypatch):
+    monkeypatch.setenv("LLM_TIMEOUT_S", "7.5")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().llm_timeout_s == 7.5
+        monkeypatch.setenv("LLM_TIMEOUT_S", "nonsense")
+        get_settings.cache_clear()
+        assert get_settings().llm_timeout_s == 20.0
+    finally:
+        monkeypatch.delenv("LLM_TIMEOUT_S")
+        get_settings.cache_clear()
+
+
+def test_reasoning_switch_only_sent_to_openrouter():
+    seen = []
+
+    def handler(req):
+        seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"intent": "help"}'}}]})
+
+    t = httpx.MockTransport(handler)
+    GuardedLLM(OpenAIChat("k", "m", base_url="https://openrouter.ai/api/v1", transport=t)).parse_coordinator("hi")
+    GuardedLLM(OpenAIChat("k", "m", base_url="https://openrouter.ai/api/v1", reasoning="on", transport=t)).parse_coordinator("hi")
+    GuardedLLM(OpenAIChat("k", "m", base_url="http://127.0.0.1:8000/v1", transport=t)).parse_coordinator("hi")
+    assert seen[0]["reasoning"] == {"enabled": False}
+    assert "reasoning" not in seen[1] and "reasoning" not in seen[2]
+
+
+def test_rules_win_on_confident_intent_and_values():
+    calls = {"n": 0}
+
+    def handler(req):
+        calls["n"] += 1
+        body = {"intent": "create_case", "bed_number": "204", "fields": [
+            {"key": "provisional_diagnosis", "value": "appendicitis", "snippet": "acute appendicitis"},
+            {"key": "presenting_symptoms", "value": "Acute appendicitis", "snippet": "acute appendicitis"},
+            {"key": "age", "value": 34, "snippet": "34"},
+        ]}
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(body)}}]})
+
+    g = GuardedLLM(OpenAIChat("k", "m", transport=httpx.MockTransport(handler)))
+    # Seen live: a model called "Generate the pre-auth form." create_case. Confident rule intents skip the model entirely.
+    assert g.parse_coordinator("Generate the pre-auth form.").intent == "generate_package" and calls["n"] == 0
+    p = g.parse_coordinator("Create a cashless case for bed 204. Patient has acute appendicitis, age 34.")
+    got = {f.key: f.value for f in p.fields}
+    assert calls["n"] == 1 and p.intent == "create_case"
+    assert got["provisional_diagnosis"] == "Acute appendicitis"  # rules' reading wins
+    assert "presenting_symptoms" not in got  # same value under a second key is dropped
+
+
+def test_doctor_rules_values_win_and_llm_adds_new_keys():
+    body = {"decision": "answer", "values": [
+        {"key": "symptom_duration", "value": "two days", "snippet": "two days"},
+        {"key": "clinical_findings", "value": "Tenderness in RIF", "snippet": "tenderness in RIF"},
+    ]}
+    g = GuardedLLM(OpenAIChat("k", "m", transport=_openai_reply(body)))
+    p = g.parse_doctor("Two days, and tenderness in RIF", ["symptom_duration"], False)
+    got = {v.key: v.value for v in p.values}
+    assert got["symptom_duration"] == "2 days" and got["clinical_findings"] == "Tenderness in RIF"
+
+
+def test_rate_limit_is_not_retried_and_starts_cooldown():
+    calls = {"n": 0}
+
+    def handler(req):
+        calls["n"] += 1
+        return httpx.Response(429, json={"error": {"message": "rate limited"}})
+
+    g = GuardedLLM(OpenAIChat("k", "m", transport=httpx.MockTransport(handler)))
+    assert g.parse_coordinator("Create a cashless case for bed 204").intent == "create_case"
+    assert calls["n"] == 1 and g.last_used == "rules"
+    g.parse_coordinator("Create a cashless case for bed 112")
+    assert calls["n"] == 1  # cooling down: no round-trip
+    g.cooldown_until = 0
+    g.parse_coordinator("Create a cashless case for bed 112")
+    assert calls["n"] == 2
+
+
+def test_server_error_not_retried_but_invalid_answer_is():
+    counts = {"5xx": 0, "bad": 0}
+
+    def five(req):
+        counts["5xx"] += 1
+        return httpx.Response(503)
+
+    def bad(req):
+        counts["bad"] += 1
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"intent": 42}'}}]})
+
+    GuardedLLM(OpenAIChat("k", "m", transport=httpx.MockTransport(five))).parse_coordinator("Create a cashless case for bed 204")
+    GuardedLLM(OpenAIChat("k", "m", transport=httpx.MockTransport(bad))).parse_coordinator("Create a cashless case for bed 204")
+    assert counts == {"5xx": 1, "bad": 2}

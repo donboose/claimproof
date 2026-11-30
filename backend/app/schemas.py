@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 Intent = Literal[
     "create_case",
@@ -29,6 +29,8 @@ Intent = Literal[
 # ---------- structured outputs (LLM and rule-based brain both produce these) ----------
 
 class StatedValue(BaseModel):
+    model_config = ConfigDict(coerce_numbers_to_str=True)  # LLMs often return 34 instead of "34"
+
     key: str = Field(description="Canonical case field key")
     value: str = Field(description="Normalized value, only if explicitly stated")
     snippet: str = Field(description="Exact words from the source text that state this value")
@@ -50,6 +52,8 @@ class DoctorParse(BaseModel):
 
 
 class ExtractedValue(BaseModel):
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
     key: str
     value: str
     snippet: str

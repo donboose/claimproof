@@ -24,10 +24,10 @@
 ## What works
 - The whole demo flow 1–11 in demo mode, through the API (pytest) and the UI (Playwright typed-fallback run against Docker + Postgres, two tabs, live SSE updates).
 - Skip → reminder → "contact the doctor again"; changing a confirmed field needs a spoken yes; the TPA pre-existing-disease query asks the doctor, then drafts the letter; generation is refused when not ready; pending cases and doctor follow-up lists; Hindi replies to Hindi input.
-- Tests: **74 pytest pass** on SQLite, and on PostgreSQL via `TEST_DATABASE_URL` (59 before milestone 9). These cover requirements, state transitions, grounding, intents (EN/Hinglish/Devanagari), duration correction, readiness, PDF, the full flow, and mocked Sarvam/LLM providers.
+- Tests: **84 pytest pass** on SQLite, and on PostgreSQL via `TEST_DATABASE_URL` (59 before milestone 9). These cover requirements, state transitions, grounding, intents (EN/Hinglish/Devanagari), duration correction, readiness, PDF, the full flow, and mocked Sarvam/LLM providers.
 
 ## What's broken / cut / stubbed
-- **Keyed providers are untested live** (Sarvam STT/TTS, OpenAI, Anthropic, Gemini). They are built from the docs and tested with mocked HTTP only.
+- **Sarvam STT/TTS, Anthropic and Gemini direct are untested live** (mocked HTTP only). The OpenAI-compatible path is tested live through OpenRouter (see below).
 - Google STT and BHASHINI: interface stubs only. Telephony: a stub endpoint; the Doctor Console is the channel.
 - No OCR: images are stored, but no text is extracted.
 - The rule-based brain covers the demo vocabulary and common phrasing, not open-ended language.
@@ -52,3 +52,10 @@
 - In current Chromium `scrollIntoView()` returns a Promise; returning it from a React effect crashed the desk. Fixed, plus an ErrorBoundary so the UI never blanks or shows a stack trace.
 - Doctor answers sent to an already-confirmed question are routed to the newest open question for that case (e.g. a pending correction).
 - Clean-clone check: `git clone` → `docker compose up --build` with no `.env` → the UI loads on :3000 in demo mode on Postgres and the Playwright demo flow passes. (The sandboxed Docker CLI couldn't read `/tmp`, so the clone was made in a temporary git-ignored `.cleanclone/` folder in the project and deleted afterwards.)
+
+## Live LLM test (OpenRouter)
+- `nvidia/nemotron-3-ultra-550b-a55b:free`: 5–100 s per call, too slow for voice. It exposed a bug: httpx's timeout limits each wait for bytes, not the whole call, and OpenRouter keeps connections alive while the model thinks. Fixed with a streamed body plus a hard deadline (`LLM_TIMEOUT_S`, default 20 s).
+- `nvidia/nemotron-3.5-lightning:free`: still 11–22 s, almost all of it reasoning tokens. `LLM_REASONING=off` (default; sent only to OpenRouter) brought it to about 1.5 s.
+- The model on its own got demo-critical things wrong: "Generate the pre-auth form" was read as create_case; the diagnosis was also filed as presenting symptoms; "medical justification" was filled from the diagnosis line; the policy number came back unformatted. Design change: **rules first**. Confident rule intents skip the model; rule values win per key; the LLM only adds new keys and can't repeat a value under another key; judgment fields from documents or the coordinator (justification, duration, past history) must actually be stated in the snippet; the doctor's yes/no/skip never goes to the model. With that, the full 11-step flow completes live with the same values as demo mode, at 0–2 s per voice turn.
+- Free tier: after many calls, OpenRouter returned 429 for several minutes. Rate limits, server errors and timeouts are no longer retried; a 429 makes the app use the rules for 60 s. Only malformed answers are retried once.
+- Still open: loading the 3 sample documents took 44 s, because two document calls returned answers that failed validation (I couldn't inspect them: rate-limited). Rules already extract these documents fully, so this only costs time. A lower `LLM_TIMEOUT_S` caps it.

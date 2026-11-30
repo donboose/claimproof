@@ -42,6 +42,8 @@ class Settings:
     static_dir: Path
     data_dir: Path
     provider_timeout_s: float = 20.0
+    llm_timeout_s: float = 20.0
+    llm_reasoning: str = "off"
     extra: dict = field(default_factory=dict)
 
     @property
@@ -79,6 +81,14 @@ class Settings:
         return self.llm_provider == "rules" and self.voice_provider == "browser"
 
 
+def _float_env(name: str, default: float) -> float:
+    try:
+        value = float(_env(name) or default)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
 @lru_cache
 def get_settings() -> Settings:
     root = Path(__file__).resolve().parent.parent
@@ -98,6 +108,8 @@ def get_settings() -> Settings:
         bhashini_api_key=_env("BHASHINI_API_KEY"),
         static_dir=Path(_env("STATIC_DIR") or root / "static"),
         data_dir=Path(_env("DATA_DIR") or root / "data"),
+        llm_timeout_s=_float_env("LLM_TIMEOUT_S", 20.0),
+        llm_reasoning="on" if (_env("LLM_REASONING") or "off").lower() in ("on", "true", "1") else "off",
     )
 
 

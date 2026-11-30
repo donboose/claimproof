@@ -9,6 +9,7 @@ from .. import nlu
 
 # Order matters: the first matching intent wins.
 _INTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
+    ("download_file", re.compile(r"^(?!.*\b(?:generate|prepare|create|make|build|bana\w*|taiyar)\b)(?:.*?)(?:\bdownload\w*\b|\bdown ?load\b|डाउनलोड|\b(?:pdf|package|form)\b.*\b(?:save kar\w*|download)\b)", re.I)),
     ("tpa_query", re.compile(
         r"\btpa\b.*\b(?:ask|asking|asked|wants?|want|query|queried|raised|requested|requesting|needs?|ne)\b"
         r"|\b(?:insurer|insurance company)\b.*\b(?:asking|asked|wants|query|raised|requested)\b"
@@ -97,7 +98,7 @@ class RuleBasedLLM:
             plan.tpa_query_text = _strip_tpa_preamble(text)
         if intent == "mark_document_attached":
             plan.document_id = match_document_id(text)
-        if not bed and intent in ("find_patient", "create_case", "check_status", "ask_doctor", "fetch_records", "generate_package", "approve"):
+        if not bed and intent in ("find_patient", "create_case", "check_status", "ask_doctor", "fetch_records", "generate_package", "approve", "download_file"):
             plan.patient_query = text  # the patient search ignores words that match nobody, so a plain "is it ready?" finds no one
         return plan
 

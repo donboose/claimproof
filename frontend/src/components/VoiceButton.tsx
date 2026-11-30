@@ -28,24 +28,38 @@ export function VoiceButton({ phase, disabled, onStart, onStop, onBargeIn, size 
 
   useEffect(() => {
     if (!spacebar || disabled) return;
-    const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+    const NON_TEXT_INPUTS = new Set(["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image"]);
+    // Only real text entry keeps the spacebar; everywhere else Space means push-to-talk.
+    const isTyping = (t: EventTarget | null) =>
+      t instanceof HTMLElement && (t.tagName === "TEXTAREA" || t.isContentEditable || (t instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(t.type)));
+    // Capture phase, before the focused element sees the key: a clicked button would otherwise be pressed, a select opened, a scroll area scrolled (on every auto-repeat).
     const down = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || isTyping(e.target)) return;
+      if (e.code !== "Space" || isTyping(e.target)) return;
       e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat || held.current) return;
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused !== document.body) focused.blur();
       held.current = true;
       if (phaseRef.current !== "listening") onStart();
     };
     const up = (e: KeyboardEvent) => {
       if (e.code !== "Space" || !held.current) return;
       e.preventDefault();
+      e.stopPropagation();
       held.current = false;
       if (phaseRef.current === "listening") onStop();
     };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
+    const press = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !isTyping(e.target)) e.preventDefault();
+    };
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("keypress", press, true);
     return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("keypress", press, true);
     };
   }, [spacebar, disabled, onStart, onStop]);
 

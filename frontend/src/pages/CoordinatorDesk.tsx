@@ -1,3 +1,4 @@
+import { downloadFrom } from "../lib/download";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CaseList } from "../components/CaseList";
 import { CommandsPanel } from "../components/CommandsPanel";
@@ -148,6 +149,8 @@ export function CoordinatorDesk() {
         refreshTurns(res.case_id);
       }
       refreshCases();
+      const saved = downloadFrom(res.data);
+      if (saved) toast(`Downloading ${saved}`, "success");
       void speakAndShow(res.reply, res.language, res.awaiting_confirmation);
     } catch (e) {
       voice.markIdle();

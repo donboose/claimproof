@@ -6,6 +6,7 @@ and writes the audit log) and returns a plain dict the agent turns into a spoken
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -202,6 +203,32 @@ def generate_preauth_package(db: Session, ctx: ToolContext, *, case_id: int, con
     case_state.mark_package_generated(db, case, stored[-1])
     case_state.refresh_status(db, case)
     return {"files": stored, "bytes": len(files[stored[-1]])}
+
+
+DOWNLOAD_KINDS = ("package", "tpa_response")
+_TPA_WORDS = re.compile(r"\btpa\b|\bquery\b|\bresponse\b|\breply\b|\bletter\b|जवाब|टीपीए", re.I)
+
+
+def download_kind(text: str) -> str:
+    """Which generated file a spoken download request means: the TPA response letter if it says so, else the pre-auth package."""
+    return "tpa_response" if _TPA_WORDS.search(text or "") else "package"
+
+
+def find_download(db: Session, ctx: ToolContext, *, case_id: int, kind: str = "package") -> dict[str, Any]:
+    """Read-only: the latest generated file of this kind, as a URL the browser can save. Nothing is generated here."""
+    case = _case(db, case_id)
+    if kind not in DOWNLOAD_KINDS:
+        kind = "package"
+    g = db.scalars(select(GeneratedDocument).where(GeneratedDocument.case_id == case.id, GeneratedDocument.kind == kind).order_by(GeneratedDocument.id.desc())).first()
+    if g is None:
+        if kind == "tpa_response":
+            raise ToolError(f"There is no TPA response letter for bed {case.bed_number} yet. Tell me the TPA's query and I'll draft one.")
+        if check_readiness(case).ready:
+            raise ToolError(f"The pre-auth package for bed {case.bed_number} hasn't been generated yet. Say 'generate the pre-auth form' first.")
+        raise ToolError(f"There is no package for bed {case.bed_number} yet, and the case isn't ready to generate one: " + check_readiness(case).summary)
+    url = f"/api/cases/{case.id}/package" if kind == "package" else f"/api/cases/{case.id}/files/{g.id}"
+    label = "pre-auth package" if kind == "package" else "TPA response letter"
+    return {"ok": True, "url": url, "filename": g.filename, "kind": kind, "label": label, "bed": case.bed_number}
 
 
 def approve_case(db: Session, ctx: ToolContext, *, case_id: int, confirmed: bool) -> dict[str, Any]:

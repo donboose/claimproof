@@ -321,9 +321,26 @@ def _prepare_generate(ctx: TurnCtx, a: dict[str, Any]) -> str:
 def generate_package(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
     case = need_case(ctx, a.get("bed"))
     v1.generate_preauth_package(ctx.db, _v1ctx(ctx), case_id=case.id, confirmed=True)
-    say = f"Done. The draft package for bed {case.bed_number} is ready to download. Please review it before approving."
+    say = f"Done. The draft package for bed {case.bed_number} is ready to download; say \"download the PDF\" to save it. Please review it before approving."
     ctx.says.append(say)
     return {"ok": True, "say": say}
+
+
+@tool(
+    "download_file",
+    "Download a PDF that already exists to the user's computer: the pre-auth package (default) or the TPA response letter. Does not generate anything; if the file doesn't exist it says what to do.",
+    {"bed": BED, "which": {"type": "string", "enum": ["package", "tpa_response"], "description": "package = pre-auth draft package; tpa_response = latest TPA response letter"}},
+    roles=DESK,
+    kind=READ,
+)
+def download_file(ctx: TurnCtx, a: dict[str, Any]) -> dict[str, Any]:
+    case = need_case(ctx, a.get("bed"))
+    which = a.get("which") or v1.download_kind(ctx.transcript)
+    f = v1.find_download(ctx.db, _v1ctx(ctx), case_id=case.id, kind=str(which))
+    ctx.data["download"] = {"url": f["url"], "filename": f["filename"]}
+    say = f"Downloading the {f['label']} for bed {case.bed_number}: {f['filename']}."
+    ctx.says.append(say)
+    return {"ok": True, "say": say, "filename": f["filename"]}
 
 
 def _prepare_approve(ctx: TurnCtx, a: dict[str, Any]) -> str:

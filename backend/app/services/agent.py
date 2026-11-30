@@ -198,7 +198,7 @@ def handle_message(db: Session, text: str, *, case_id: int | None = None, langua
 # ---------------------------------------------------------------- which patient
 
 # Intents that act on one patient's case; a described patient ("the one with the cancer") is resolved for these.
-_CASE_INTENTS = ("answer_question", "create_case", "find_patient", "check_status", "ask_doctor", "fetch_records", "load_samples", "generate_package", "approve", "provide_info", "tpa_query", "mark_document_attached")
+_CASE_INTENTS = ("answer_question", "create_case", "find_patient", "check_status", "ask_doctor", "fetch_records", "load_samples", "generate_package", "approve", "download_file", "provide_info", "tpa_query", "mark_document_attached")
 
 
 def _run_plan(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case | None, reply: Reply, data: dict, changed: list[str]) -> tuple[Case | None, bool]:
@@ -342,6 +342,9 @@ def _dispatch(db: Session, ctx: ToolContext, plan: CoordinatorPlan, case: Case |
         return case, _generate_request(db, case, reply)
     if intent == "approve":
         return case, _approve_request(db, case, reply)
+    if intent == "download_file":
+        _download(db, ctx, case, reply, data)
+        return case, False
     if intent == "tpa_query":
         _tpa(db, ctx, case, plan, reply, data)
         return case, False
@@ -541,6 +544,16 @@ def _generate_request(db: Session, case: Case, reply: Reply) -> bool:
     return True
 
 
+def _download(db: Session, ctx: ToolContext, case: Case, reply: Reply, data: dict) -> None:
+    try:
+        f = tools.find_download(db, ctx, case_id=case.id, kind=tools.download_kind(ctx.transcript))
+    except ToolError as e:
+        reply.add(str(e), "यह फ़ाइल अभी नहीं बनी है। " + ("पहले ‘फॉर्म बनाओ’ बोलिए।" if "generate" in str(e) else ""))
+        return
+    data["download"] = {"url": f["url"], "filename": f["filename"]}
+    reply.add(f"Downloading the {f['label']} for {_bed(case)}: {f['filename']}.", f"{_bed(case)} की फ़ाइल डाउनलोड हो रही है: {f['filename']}।")
+
+
 def _approve_request(db: Session, case: Case, reply: Reply) -> bool:
     r = check_readiness(case)
     if not r.ready:
@@ -636,7 +649,7 @@ def _execute_pending(db: Session, ctx: ToolContext, pending: PendingAction, case
             res = tools.generate_preauth_package(db, ctx, case_id=case.id, confirmed=True)
             data["package"] = res
             reply.add(
-                f"Done. The draft package for {_bed(case)} is ready to download: the pre-auth form, document checklist and source appendix, merged with the attached documents. Please review it before approving.",
+                f"Done. The draft package for {_bed(case)} is ready to download (say 'download the PDF'): the pre-auth form, document checklist and source appendix, merged with the attached documents. Please review it before approving.",
                 f"हो गया। {_bed(case)} का ड्राफ़्ट पैकेज डाउनलोड के लिए तैयार है। अप्रूव करने से पहले रिव्यू कर लीजिए।",
             )
         elif pending.action == "approve":

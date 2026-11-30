@@ -14,6 +14,7 @@ Intent = Literal[
     "ask_doctor",
     "generate_package",
     "approve",
+    "download_file",
     "tpa_query",
     "list_pending_cases",
     "list_doctor_followups",

@@ -81,6 +81,7 @@ Intents:
 - ask_doctor: send the questions to the treating doctor
 - generate_package: generate / prepare the pre-auth form, PDF or package
 - approve: the coordinator approves the case
+- download_file: download or save a PDF that already exists (the pre-auth package, or the TPA response letter); "download the pdf", "PDF download karo"
 - tpa_query: the TPA or insurer raised a query (put the query itself in tpa_query_text)
 - fetch_records: read the patient's clinical notes, reports and policy card from the hospital system ("pull the records", "get the reports", "reports nikalo", "sample documents load karo")
 - find_patient: find or switch to a patient described instead of numbered ("the one with the cancer", "Mehta's hernia patient", "kidney stone wala patient", "the old lady with the hip fracture")

@@ -191,3 +191,22 @@ def test_system_status_demo_mode(client):
 def test_spa_served_and_api_404(client):
     assert client.get("/api/nope").status_code == 404
     assert client.get("/doctor").status_code == 200
+
+
+def test_download_by_voice(client):
+    c307 = next(c for c in client.get("/api/cases").json() if c["bed_number"] == "307")
+    j = say(client, "Download the PDF for bed 307.")
+    assert j["intent"] == "download_file" and "download" not in j["data"] and "generate the pre-auth form" in j["reply"]  # nothing generated yet, and download never generates
+    assert client.get(f"/api/cases/{c307['id']}").json()["package_generated_at"] is None
+    say(client, "Generate the pre-auth form for bed 307.")
+    assert "say 'download the PDF'" in say(client, "yes", c307["id"])["reply"]
+    j = say(client, "PDF download karo", c307["id"])
+    dl = j["data"]["download"]
+    assert dl["url"] == f"/api/cases/{c307['id']}/package" and dl["filename"].endswith(".pdf") and dl["filename"] in j["reply"]
+    r = client.get(dl["url"])
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    j = say(client, "download the TPA response letter", c307["id"])
+    assert "download" not in j["data"] and "no TPA response letter" in j["reply"]
+    say(client, "The TPA is asking for additional clinical justification for surgery.", c307["id"])
+    dl = say(client, "download the TPA reply", c307["id"])["data"]["download"]
+    assert dl["filename"].startswith("tpa_response_bed307") and client.get(dl["url"]).content.startswith(b"%PDF")

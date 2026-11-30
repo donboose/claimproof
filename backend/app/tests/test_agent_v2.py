@@ -130,6 +130,20 @@ def test_generate_needs_a_spoken_yes_and_runs_exactly_once(client, model):
     desk(client, "yes")  # a second yes has nothing to run
 
 
+def test_download_tool_returns_the_file_and_never_generates(client, model):
+    c307 = case_for(client, "307")
+    model(call("download_file", bed="307"), lambda m: say(next(x for x in reversed(m) if x["role"] == "tool")["content"][:200]))
+    j = desk(client, "download the pdf for 307")
+    assert "download" not in j["data"] and client.get(f"/api/cases/{c307['id']}").json()["package_generated_at"] is None
+    model(call("generate_package", bed="307"), say("unused"))
+    desk(client, "generate the pre-auth form for bed 307")
+    model()
+    desk(client, "yes")
+    model(call("download_file", bed="307", which="package"), say("Downloading it now."))
+    j = desk(client, "download the pdf")
+    assert j["data"]["download"]["url"] == f"/api/cases/{c307['id']}/package"
+
+
 def test_no_cancels_and_qualified_yes_is_not_a_yes(client, model):
     model(call("generate_package", bed="307"), say("unused"))
     desk(client, "generate the package for 307")

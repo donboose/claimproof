@@ -1,4 +1,4 @@
-import type { AdmittedPatient, AgentInfo, AgentReplyT, AgentTraceT, AppUser, SavedCommandT, AuditEntry, CaseDetailT, CaseSummary, DoctorQuestionT, DoctorReplyT, ProviderStatus, Turn } from "./types";
+import type { AdmittedPatient, AgentInfo, AgentStats, AgentReplyT, AgentTraceT, AppUser, SavedCommandT, AuditEntry, CaseDetailT, CaseSummary, DoctorQuestionT, DoctorReplyT, ProviderStatus, Turn } from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -58,6 +58,8 @@ export const api = {
   commands: (userId: number) => request<SavedCommandT[]>(`/api/commands?user_id=${userId}`),
   patchCommand: (id: number, userId: number, patch: { shared?: boolean; enabled?: boolean }) => request<SavedCommandT>(`/api/commands/${id}`, { method: "PATCH", body: JSON.stringify({ user_id: userId, ...patch }) }),
   traces: (turnId: number) => request<AgentTraceT[]>(`/api/agent/traces?turn_id=${turnId}`),
+  recentTraces: (limit = 80) => request<AgentTraceT[]>(`/api/agent/traces?limit=${limit}`),
+  agentStats: () => request<AgentStats>("/api/agent/stats"),
   doctorQuestion: (id: number) => request<DoctorQuestionT>(`/api/doctor/questions/${id}`),
   doctorAnswer: (text: string, questionId: number | null, language: string) => post<DoctorReplyT>("/api/doctor/answer", { text, question_id: questionId, language }),
   formats: () => request<{ id: string; name: string; kind: string; label: string }[]>("/api/formats"),

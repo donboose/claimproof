@@ -45,7 +45,7 @@ def list_patients(db: Session = Depends(get_db)) -> list[dict]:
     """Admitted patients from the mock admission register, with their case if one exists."""
     from ..services.patient_search import roster
 
-    return [{"bed": e.bed, "name": e.name, "age": e.age, "gender": e.gender, "diagnosis": e.diagnosis, "ward": e.ward, "case_id": e.case_id} for e in roster(db)]
+    return [{"bed": e.bed, "name": e.name, "age": e.age, "gender": e.gender, "diagnosis": e.diagnosis, "ward": e.ward, "doctor": e.doctor, "case_id": e.case_id} for e in roster(db)]
 
 
 @router.get("/cases")

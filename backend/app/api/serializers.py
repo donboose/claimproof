@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..seed.patients import BY_BED
+
 from typing import Any
 
 from sqlalchemy import select
@@ -31,7 +33,18 @@ def case_summary(db: Session, case: Case) -> dict[str, Any]:
         "required_total": r.required_total,
         "required_verified": r.required_verified,
         "updated_at": case.updated_at,
+        "estimated_cost": _int((case.field("estimated_cost_total").value if case.field("estimated_cost_total") else None)),
+        "stay_days": _int((case.field("expected_length_of_stay_days").value if case.field("expected_length_of_stay_days") else None)),
+        "doctor": (case.field("treating_doctor").value if case.field("treating_doctor") and case.field("treating_doctor").value else (BY_BED[case.bed_number].doctor if case.bed_number in BY_BED else None)),
+        "ward": BY_BED[case.bed_number].ward if case.bed_number in BY_BED else None,
     }
+
+
+def _int(v: str | None) -> int | None:
+    import re
+
+    d = re.sub(r"[^\d]", "", v or "")
+    return int(d) if d else None
 
 
 def question_view(q: DoctorQuestion, case: Case | None = None) -> dict[str, Any]:

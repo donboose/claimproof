@@ -2,17 +2,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CaseList } from "../components/CaseList";
 import { CommandsPanel } from "../components/CommandsPanel";
 import { ConversationPanel } from "../components/ConversationPanel";
-import { SendIcon, StethoscopeIcon } from "../components/icons";
-import { DemoBanner, ProviderBadges, VoiceSupportBanner } from "../components/ProviderBadges";
+import { CardIcon, SendIcon, SparkIcon } from "../components/icons";
+import { KpiStrip } from "../components/KpiStrip";
+import { VoiceSupportBanner } from "../components/ProviderBadges";
+import { DemoBanner, LanguageToggle, TopBar } from "../components/Shell";
 import { useToast } from "../components/Toasts";
-import { Button, EmptyState, cx } from "../components/ui";
+import { Eyebrow, cx } from "../components/ui";
 import { VoiceButton } from "../components/VoiceButton";
 import { api } from "../lib/api";
-import type { AdmittedPatient, CaseDetailT, CaseSummary, ProviderStatus, ServerEvent, Turn } from "../lib/types";
+import type { AdmittedPatient, AgentStats, AgentTraceT, CaseDetailT, CaseSummary, ProviderStatus, ServerEvent, Turn } from "../lib/types";
 import { useServerEvents } from "../lib/useEvents";
 import type { VoiceLang } from "../voice/engines";
+import type { VoicePhase } from "../voice/useVoice";
 import { useVoice } from "../voice/useVoice";
 import { CaseDetail } from "./CaseDetail";
+
+export { LanguageToggle, Logo } from "../components/Shell";
 
 const EXAMPLES = [
   "Create a cashless case for bed 204",
@@ -22,32 +27,24 @@ const EXAMPLES = [
   "Which cases are still pending?",
 ];
 
-export function Logo() {
-  return (
-    <div className="flex items-center gap-2">
-      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f766e" /><path d="M9 16.5l4.5 4.5L23 11" stroke="#fff" strokeWidth="3.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      <div className="leading-tight">
-        <div className="text-[15px] font-semibold text-slate-900">ClaimProof</div>
-        <div className="text-[11px] text-slate-500">Voice-first insurance desk</div>
-      </div>
-    </div>
-  );
-}
+const PHASE: Record<VoicePhase | "thinking", { label: string; cls: string }> = {
+  idle: { label: "Ready", cls: "bg-emerald-400" },
+  listening: { label: "Listening", cls: "bg-rose-400" },
+  processing: { label: "Thinking · calling tools", cls: "bg-violet-400" },
+  thinking: { label: "Thinking · calling tools", cls: "bg-violet-400" },
+  speaking: { label: "Speaking", cls: "bg-teal-400" },
+};
 
-export function LanguageToggle({ value, onChange }: { value: VoiceLang; onChange: (v: VoiceLang) => void }) {
-  const opts: { v: VoiceLang; label: string }[] = [
-    { v: "en", label: "English" },
-    { v: "hi", label: "हिन्दी" },
-    { v: "auto", label: "Auto" },
-  ];
+export function AgentStatus({ phase }: { phase: VoicePhase | "thinking" }) {
+  const p = PHASE[phase];
   return (
-    <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs" role="radiogroup" aria-label="Voice language">
-      {opts.map((o) => (
-        <button key={o.v} role="radio" aria-checked={value === o.v} onClick={() => onChange(o.v)} className={cx("rounded-md px-2.5 py-1 font-medium", value === o.v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700")}>
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-medium text-slate-300 ring-1 ring-white/10">
+      <span className="relative flex h-1.5 w-1.5">
+        {phase !== "idle" && <span className={cx("absolute inline-flex h-full w-full animate-ping rounded-full opacity-70", p.cls)} />}
+        <span className={cx("relative inline-flex h-1.5 w-1.5 rounded-full", p.cls)} />
+      </span>
+      {p.label}
+    </span>
   );
 }
 
@@ -65,7 +62,10 @@ export function CoordinatorDesk() {
   const [typed, setTyped] = useState("");
   const [agentV2, setAgentV2] = useState(false);
   const [deskUser, setDeskUser] = useState<number | null>(null);
-  const [lastReply, setLastReply] = useState<string>("Hello! Tap the mic and tell me what you need — for example, “Create a cashless case for bed 204.”");
+  const [traces, setTraces] = useState<Record<number, AgentTraceT>>({});
+  const [stats, setStats] = useState<AgentStats | null>(null);
+  const [toolCount, setToolCount] = useState(0);
+  const [lastReply, setLastReply] = useState<string>("Hello! Tap the orb and tell me what you need: “Create a cashless case for bed 204”, or “the one with the cancer”.");
   const [sending, setSending] = useState(false);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -80,11 +80,15 @@ export function CoordinatorDesk() {
     if (!id) return setDetail(null);
     api.caseDetail(id).then(setDetail).catch(() => setDetail(null));
   }, []);
-  const refreshTurns = useCallback((id: number | null) => api.conversation(id).then(setTurns).catch(() => undefined), []);
+  const refreshTurns = useCallback((id: number | null) => {
+    api.conversation(id).then(setTurns).catch(() => undefined);
+    api.recentTraces(100).then((rows) => setTraces(Object.fromEntries(rows.map((t) => [t.turn_id, t])))).catch(() => undefined);
+    api.agentStats().then(setStats).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     api.status().then(setStatus).catch(() => toast("Can't reach the ClaimProof server.", "warning"));
-    api.agentInfo().then((i) => setAgentV2(i.version === "v2")).catch(() => undefined);
+    api.agentInfo().then((i) => { setAgentV2(i.version === "v2"); setToolCount(i.tools.coordinator?.length ?? 0); }).catch(() => undefined);
     api.users("coordinator").then((u) => setDeskUser(u[0]?.id ?? null)).catch(() => undefined);
     refreshCases();
   }, [refreshCases, toast]);
@@ -169,95 +173,90 @@ export function CoordinatorDesk() {
     void send(t);
   };
 
+  const openFor = (bed: string) => {
+    viaVoice.current = false;
+    void send(`Create a cashless case for bed ${bed}`);
+  };
+  const phase = sending && voice.phase === "idle" ? "thinking" : voice.phase;
+
   return (
-    <div className="flex h-screen flex-col bg-slate-50 text-slate-800">
+    <div className="flex h-screen flex-col bg-canvas text-slate-800">
       <DemoBanner status={status} />
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-2.5">
-        <Logo />
-        <div className="flex items-center gap-3">
-          <ProviderBadges status={status} />
-          <a href="/doctor" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-teal-700 hover:bg-teal-50">
-            <StethoscopeIcon size={16} /> Doctor Console
-          </a>
-        </div>
-      </header>
-      <div className="grid min-h-0 flex-1 grid-cols-[260px_minmax(420px,1fr)_minmax(560px,1.3fr)]">
-        <aside className="flex min-h-0 flex-col border-r border-slate-200 bg-white">
-          <div className="flex items-center justify-between px-4 pb-2 pt-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cases</h2>
-            <span className="text-xs text-slate-400">{cases.length}</span>
+      <TopBar active="desk" status={status}>
+        <LanguageToggle value={lang} onChange={setLang} />
+      </TopBar>
+      <KpiStrip cases={cases} admitted={patients.length} stats={agentV2 ? stats : null} />
+      <div className="grid min-h-0 flex-1 grid-cols-[300px_minmax(400px,0.9fr)_minmax(560px,1.35fr)] gap-3 p-3 pt-3">
+        <aside className="flex min-h-0 flex-col">
+          <div className="flex items-center justify-between px-1 pb-2">
+            <div>
+              <Eyebrow>Ward board</Eyebrow>
+              <div className="text-[13px] font-semibold text-slate-900">Cashless claims</div>
+            </div>
+            <span className="tabular rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-line">{cases.length} claims</span>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-            <CaseList cases={cases} selected={selected} onSelect={setSelected} />
-            {patients.some((p) => !p.case_id) && (
-              <>
-                <div className="flex items-center justify-between px-1 pb-2 pt-4">
-                  <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Admitted · no case yet</h2>
-                  <span className="text-xs text-slate-400">{patients.filter((p) => !p.case_id).length}</span>
-                </div>
-                <ul className="flex flex-col gap-1" data-testid="admitted-list">
-                  {patients.filter((p) => !p.case_id).map((p) => (
-                    <li key={p.bed}>
-                      <button
-                        type="button"
-                        title={`Say “create a cashless case for bed ${p.bed}”`}
-                        onClick={() => { viaVoice.current = false; void send(`Create a cashless case for bed ${p.bed}`); }}
-                        className="w-full rounded-lg border border-dashed border-slate-200 px-3 py-2 text-left hover:border-teal-300 hover:bg-teal-50/40"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-medium text-slate-700">Bed {p.bed}</span>
-                          <span className="text-[11px] text-slate-400">{p.ward}</span>
-                        </div>
-                        <div className="truncate text-xs text-slate-500">{p.name}, {p.age} {p.gender[0]}</div>
-                        <div className="truncate text-xs text-slate-600">{p.diagnosis}</div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <CaseList cases={cases} selected={selected} onSelect={setSelected} admitted={patients} onOpen={openFor} />
           </div>
-          {agentV2 && <div className="border-t border-slate-200 p-3"><CommandsPanel userId={deskUser} example="save that as prep case" /></div>}
         </aside>
 
-        <main className="flex min-h-0 flex-col border-r border-slate-200">
-          <section className="border-b border-slate-200 bg-white px-6 pb-4 pt-5">
-            <div className="flex items-center justify-between">
-              <h1 className="text-sm font-semibold text-slate-700">Coordinator Desk</h1>
-              <LanguageToggle value={lang} onChange={setLang} />
+        <main className="agent-grid dark-scroll relative flex min-h-0 flex-col overflow-hidden rounded-2xl bg-ink-900 ring-1 ring-ink-700">
+          <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-2.5">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-teal-400 to-indigo-500 text-white"><SparkIcon size={15} /></span>
+              <div className="leading-tight">
+                <div className="text-[13px] font-semibold text-white">ClaimProof Copilot</div>
+                <div className="text-[10.5px] text-slate-500">{agentV2 ? `Tool-calling agent · ${toolCount} tools · guardrails on` : "Rule-based assistant"}</div>
+              </div>
             </div>
-            <div className="mt-4 flex flex-col items-center">
-              <VoiceButton phase={sending && voice.phase === "idle" ? "processing" : voice.phase} disabled={!voice.support.stt} onStart={voice.startListening} onStop={voice.stopListening} onBargeIn={voice.cancelSpeech} />
+            <AgentStatus phase={phase} />
+          </div>
+          <section className="flex flex-col gap-2.5 border-b border-white/[0.07] px-4 pb-3 pt-3">
+            <div className="flex items-center gap-3">
+              <VoiceButton size="sm" phase={sending && voice.phase === "idle" ? "processing" : voice.phase} disabled={!voice.support.stt} onStart={voice.startListening} onStop={voice.stopListening} onBargeIn={voice.cancelSpeech} />
+              <div className="min-w-0 flex-1">
+                <div className="mb-1 flex items-center gap-2 text-[10.5px] text-slate-500">
+                  <span className="font-semibold uppercase tracking-[0.08em]">Live</span>
+                  {voice.support.stt && <span>Tap the orb or hold <kbd className="rounded border border-white/15 bg-white/5 px-1 font-sans text-slate-400">Space</kbd> to talk</span>}
+                </div>
+                <div className="max-h-24 overflow-y-auto rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-slate-100 ring-1 ring-inset ring-white/10" aria-live="polite" data-testid="agent-reply">
+                  {voice.interim && voice.phase === "listening" ? <span className="text-rose-200">“{voice.interim}”</span> : lastReply}
+                </div>
+              </div>
             </div>
-            <div className="mt-4 min-h-[3.5rem] rounded-xl bg-slate-50 px-4 py-3 text-center text-[15px] leading-relaxed text-slate-800" aria-live="polite" data-testid="agent-reply">
-              {voice.interim && voice.phase === "listening" ? <span className="text-rose-800">“{voice.interim}”</span> : lastReply}
-            </div>
-            <div className="mt-3"><VoiceSupportBanner reason={voice.support.reason} /></div>
-            <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            <VoiceSupportBanner reason={voice.support.reason} dark />
+            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]">
               {EXAMPLES.map((ex) => (
-                <button key={ex} onClick={() => { viaVoice.current = false; void send(ex); }} className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600 hover:border-teal-300 hover:text-teal-800">
+                <button key={ex} onClick={() => { viaVoice.current = false; void send(ex); }} className="shrink-0 whitespace-nowrap rounded-full bg-white/[0.04] px-2.5 py-1 text-[11.5px] text-slate-300 ring-1 ring-inset ring-white/10 transition-colors hover:bg-white/10 hover:text-white">
                   {ex}
                 </button>
               ))}
             </div>
           </section>
-          <section className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-            <ConversationPanel turns={turns} interim={voice.phase === "listening" ? "" : sending ? voice.interim : ""} listening={voice.phase === "listening"} traces={agentV2} />
+          <section className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <ConversationPanel turns={turns} interim={voice.phase === "listening" ? "" : sending ? voice.interim : ""} listening={voice.phase === "listening"} traces={agentV2 ? traces : {}} />
           </section>
-          <form onSubmit={submitTyped} className="flex gap-2 border-t border-slate-200 bg-white px-4 py-3">
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type instead…" aria-label="Type a message instead of speaking" className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600" data-testid="type-input" />
-            <Button type="submit" variant="secondary" disabled={!typed.trim() || sending} aria-label="Send">
+          {agentV2 && (
+            <div className="border-t border-white/[0.07] px-4 py-2.5">
+              <CommandsPanel userId={deskUser} example="save that as prep case" onRun={(t) => { viaVoice.current = false; void send(t); }} />
+            </div>
+          )}
+          <form onSubmit={submitTyped} className="flex gap-2 border-t border-white/[0.07] bg-ink-950/40 px-3 py-3">
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type instead…" aria-label="Type a message instead of speaking" className="flex-1 rounded-xl bg-white/[0.05] px-3.5 py-2 text-sm text-white ring-1 ring-inset ring-white/10 placeholder:text-slate-500 focus:outline-none focus:ring-teal-400/60" data-testid="type-input" />
+            <button type="submit" disabled={!typed.trim() || sending} aria-label="Send" className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-teal-400 to-indigo-500 text-white transition-opacity disabled:opacity-30">
               <SendIcon size={16} />
-            </Button>
+            </button>
           </form>
         </main>
 
-        <section className="min-h-0 overflow-hidden bg-white">
+        <section className="min-h-0 overflow-hidden rounded-2xl bg-canvas">
           {detail ? (
             <CaseDetail data={detail} onCase={(c) => { setDetail(c); refreshCases(); refreshTurns(c.id); }} onAgentText={onAgentText} />
           ) : (
-            <div className="flex h-full items-center justify-center p-10">
-              <EmptyState>Select a case on the left, or say “Create a cashless case for bed 204”.</EmptyState>
+            <div className="flex h-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-teal-500 text-white shadow-lg"><CardIcon size={22} /></span>
+              <div className="text-[15px] font-semibold text-slate-800">No claim open</div>
+              <p className="max-w-sm text-sm text-slate-500">Pick a claim on the ward board, or say “Create a cashless case for bed 204”. The patient, policy, readiness and every source show up here.</p>
             </div>
           )}
         </section>

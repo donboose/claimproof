@@ -42,3 +42,42 @@ export const PhoneIcon = ({ size, ...p }: P) => (
 export const AlertIcon = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><path d="M12 3l10 18H2z" /><path d="M12 10v4M12 17.5v.5" /></svg>
 );
+export const SparkIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" /></svg>
+);
+export const BedIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M3 7v12M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6" /><circle cx="7" cy="11" r="2" /></svg>
+);
+export const CardIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3 10h18M7 15h4" /></svg>
+);
+export const PulseIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M3 12h4l2-5 4 10 2-5h6" /></svg>
+);
+export const ToolIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.5-.5-.5-2.5z" /></svg>
+);
+export const LockIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+);
+export const BoltIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M13 3L5 13h6l-1 8 8-10h-6z" /></svg>
+);
+export const ClockIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+);
+export const PlusIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const UserIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+);
+export const FolderIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
+);
+export const ChatIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M4 5h16v11H9l-5 4z" /></svg>
+);
+export const LayersIcon = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M12 3l9 5-9 5-9-5z" /><path d="M3 13l9 5 9-5" /></svg>
+);

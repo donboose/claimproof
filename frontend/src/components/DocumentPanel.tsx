@@ -41,7 +41,7 @@ export function DocumentPanel({ data, onCase, onAgentText }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <Card
-        title="Documents"
+        title="Hospital records & documents"
         actions={
           <Button variant="primary" disabled={busy} onClick={() => run(() => api.loadSamples(data.id))} data-testid="load-samples">
             {busy ? <Spinner /> : <DocIcon size={16} />} Fetch hospital records
@@ -53,7 +53,7 @@ export function DocumentPanel({ data, onCase, onAgentText }: Props) {
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files); }}
           onClick={() => input.current?.click()}
-          className={cx("flex cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed px-4 py-5 text-center text-sm transition-colors", drag ? "border-teal-500 bg-teal-50" : "border-slate-200 text-slate-500 hover:border-slate-300")}
+          className={cx("flex cursor-pointer flex-col items-center gap-1 rounded-lg border-2 border-dashed px-4 py-5 text-center text-sm transition-colors", drag ? "border-teal-500 bg-teal-50" : "border-slate-200 bg-slate-50/60 text-slate-500 hover:border-teal-300")}
         >
           <UploadIcon size={22} className="text-slate-400" />
           <span>Drop clinical notes or reports here (PDF or text), or click to choose</span>

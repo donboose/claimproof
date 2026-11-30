@@ -110,3 +110,20 @@ def traces(turn_id: int | None = None, limit: int = 20, db: Session = Depends(ge
         {"id": t.id, "turn_id": t.turn_id, "role": t.role, "transcript": t.transcript, "reply": t.reply, "model": t.model, "outcome": t.outcome, "latency_ms": t.latency_ms, "tokens_in": t.tokens_in, "tokens_out": t.tokens_out, "steps": t.steps, "tool_calls": t.tool_calls, "created_at": t.created_at}
         for t in rows
     ]
+
+
+@router.get("/agent/stats")
+def stats(db: Session = Depends(get_db)) -> dict:
+    """Agent activity for the dashboard: the last 200 turns."""
+    rows = db.scalars(select(AgentTrace).order_by(AgentTrace.id.desc()).limit(200)).all()
+    lat = sorted(t.latency_ms for t in rows if t.latency_ms)
+    calls = [c for t in rows for c in (t.tool_calls or [])]
+    return {
+        "turns": len(rows),
+        "p50_ms": lat[len(lat) // 2] if lat else None,
+        "tool_calls": len(calls),
+        "guarded": sum(1 for c in calls if c.get("status") == "confirmation_required" or (not c.get("ok") and c.get("error"))),
+        "confirmed_in_code": sum(1 for t in rows if t.outcome == "deterministic"),
+        "commands_run": sum(1 for t in rows if t.outcome == "command"),
+        "tokens": sum((t.tokens_in or 0) + (t.tokens_out or 0) for t in rows),
+    }

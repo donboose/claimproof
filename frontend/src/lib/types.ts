@@ -26,6 +26,10 @@ export interface CaseSummary {
   required_total: number;
   required_verified: number;
   updated_at: string;
+  estimated_cost: number | null;
+  stay_days: number | null;
+  doctor: string | null;
+  ward: string | null;
 }
 
 export interface CaseFieldT {
@@ -172,6 +176,7 @@ export interface ServerEvent {
 }
 
 export interface AdmittedPatient {
+  doctor?: string;
   bed: string;
   name: string;
   age: number;
@@ -223,4 +228,14 @@ export interface AgentTraceT {
   tokens_in: number;
   tokens_out: number;
   tool_calls: TraceCall[];
+}
+
+export interface AgentStats {
+  turns: number;
+  p50_ms: number | null;
+  tool_calls: number;
+  guarded: number;
+  confirmed_in_code: number;
+  commands_run: number;
+  tokens: number;
 }
